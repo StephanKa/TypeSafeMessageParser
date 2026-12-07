@@ -1,10 +1,30 @@
 #include <MessageParser.h>
 #include <catch2/catch_all.hpp>
+#include <concepts>
 #include <format>
 #include <functional>
 #include <span>
 #include <sstream>
 #include <vector>
+
+TEST_CASE("Opt-in field aliases use the requested offset, width, signedness and byte order")
+{
+    namespace Fields = MessageParser::FieldAliases;
+    STATIC_REQUIRE(std::same_as<Fields::U8<3>, FieldConfiguration<3, std::uint8_t>>);
+    STATIC_REQUIRE(std::same_as<Fields::I8<3>, FieldConfiguration<3, std::int8_t>>);
+    STATIC_REQUIRE(std::same_as<Fields::U16BE<2>, FieldConfiguration<2, std::uint16_t>>);
+    STATIC_REQUIRE(std::same_as<Fields::I16BE<2>, FieldConfiguration<2, std::int16_t>>);
+    STATIC_REQUIRE(std::same_as<Fields::U32BE<1>, FieldConfiguration<1, std::uint32_t>>);
+    STATIC_REQUIRE(std::same_as<Fields::I32BE<1>, FieldConfiguration<1, std::int32_t>>);
+
+    constexpr std::array<std::uint8_t, 5> msg{ 0x00, 0xFF, 0xFE, 0xFD, 0xFC };
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::U8<1>{}).value() == 0xFF);
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::I8<1>{}).value() == -1);
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::U16LE<1>{}).value() == 0xFEFF);
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::I16LE<1>{}).value() == -257);
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::U32LE<1>{}).value() == 0xFCFDFEFFU);
+    STATIC_REQUIRE(MessageParser::convertByteType(msg, Fields::I32LE<1>{}).value() == -50'462'977);
+}
 
 // ===========================================================================
 // getSize tests

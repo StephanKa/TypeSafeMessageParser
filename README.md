@@ -38,6 +38,26 @@ A **header-only, compile-time type-safe message parser library for C++23**. It p
 
 ## Usage
 
+For common integer fields with no custom validation, opt in to
+`MessageParser::FieldAliases`. The template argument is the byte offset:
+
+```cpp
+#include "MessageParser.h"
+#include <array>
+#include <cstdint>
+
+int main()
+{
+    using namespace MessageParser::FieldAliases;
+    constexpr std::array<std::uint8_t, 4> payload{0x07, 0x00, 0x34, 0x12};
+    static_assert(MessageParser::convertByteType(payload, U8<0>{}).value() == 7);
+    static_assert(MessageParser::convertByteType(payload, U16LE<2>{}).value() == 0x1234);
+}
+```
+
+Use `U8` or `I8` for one byte. The 16- and 32-bit aliases come in signed
+(`I`) and unsigned (`U`) versions with a `BE` or `LE` suffix for byte order.
+
 ```cpp
 #include "MessageParser.h"
 
