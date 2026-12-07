@@ -170,6 +170,20 @@ FieldConfiguration
 - ``Range`` — A ``MinMaxRange``, ``SpecificRange``, or ``CustomRange`` for validation (default: full representable range of ``FieldType``; for enums, full range of the enum's underlying type)
 - ``Order`` — Byte order for multi-byte fields (default: ``BigEndian``)
 
+Integer field aliases
+---------------------
+
+The opt-in namespace ``MessageParser::FieldAliases`` provides these spellings
+for ``FieldConfiguration``, all with the default full representable range:
+
+- ``U8<Index>`` and ``I8<Index>``
+- ``U16BE<Index>``, ``U16LE<Index>``, ``I16BE<Index>``, and ``I16LE<Index>``
+- ``U32BE<Index>``, ``U32LE<Index>``, ``I32BE<Index>``, and ``I32LE<Index>``
+
+``Index`` is the zero-based byte offset. ``U`` and ``I`` distinguish unsigned
+and signed values; ``BE`` and ``LE`` select the byte order for multi-byte values.
+For a custom range or another field type, use ``FieldConfiguration`` directly.
+
 Compile-time Factory Helpers
 ----------------------------
 
