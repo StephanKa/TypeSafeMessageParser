@@ -1,6 +1,32 @@
 # Type Safe Message Parser
 
+[![CMake](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/build_cmake.yml/badge.svg?branch=main)](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/build_cmake.yml)
+[![Docs](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/docs_pages.yml/badge.svg?branch=main)](https://stephanka.github.io/TypeSafeMessageParser/)
+
 A **header-only, compile-time type-safe message parser library for C++23**. It parses raw byte arrays — such as those received from CAN bus, serial lines, or other embedded communication protocols — into strongly-typed C++ values with validated ranges, all evaluated at compile time where possible.
+
+## Quick Start
+
+Add `src/include` to your include path, then define a field and parse a byte array:
+
+```cpp
+#include <array>
+#include <cstdint>
+#include "MessageParser.h"
+
+using namespace MessageParser;
+using namespace FieldRanges;
+
+struct Fields {
+    static constexpr auto rpm =
+        FieldConfiguration<0, std::uint16_t, MinMaxRange<std::uint16_t>{0, 8000}>{};
+};
+
+constexpr std::array<std::uint8_t, 2> frame{0x12, 0x34};
+static_assert(convertByteType(frame, Fields::rpm).value() == 0x1234);
+```
+
+Open the [same example in Compiler Explorer](https://godbolt.org/clientstate/eyJzZXNzaW9ucyI6W3siaWQiOjEsImxhbmd1YWdlIjoiYysrIiwic291cmNlIjoiI2luY2x1ZGUgPGFycmF5PlxuI2luY2x1ZGUgPGNzdGRpbnQ-XG4jaW5jbHVkZSA8aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL1N0ZXBoYW5LYS9UeXBlU2FmZU1lc3NhZ2VQYXJzZXIvbWFpbi9zcmMvaW5jbHVkZS9NZXNzYWdlUGFyc2VyLmg-XG5cbnVzaW5nIG5hbWVzcGFjZSBNZXNzYWdlUGFyc2VyO1xudXNpbmcgbmFtZXNwYWNlIEZpZWxkUmFuZ2VzO1xuXG5zdHJ1Y3QgRmllbGRzIHtcbiAgICBzdGF0aWMgY29uc3RleHByIGF1dG8gcnBtID1cbiAgICAgICAgRmllbGRDb25maWd1cmF0aW9uPDAsIHN0ZDo6dWludDE2X3QsIE1pbk1heFJhbmdlPHN0ZDo6dWludDE2X3Q-ezAsIDgwMDB9Pnt9O1xufTtcblxuY29uc3RleHByIHN0ZDo6YXJyYXk8c3RkOjp1aW50OF90LCAyPiBmcmFtZXsweDEyLCAweDM0fTtcbnN0YXRpY19hc3NlcnQoY29udmVydEJ5dGVUeXBlKGZyYW1lLCBGaWVsZHM6OnJwbSkudmFsdWUoKSA9PSAweDEyMzQpOyIsImNvbXBpbGVycyI6W3siaWQiOiJnMTUyIiwib3B0aW9ucyI6Ii1zdGQ9YysrMjMifV19XX0).
 
 ## Features
 
