@@ -233,6 +233,28 @@
       }
     },
     {
+      "name": "unixlike-gcc-16-debug",
+      "displayName": "GCC 16 Debug",
+      "description": "Target Unix-like OS with the GCC 16 compiler, debug build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc-16",
+        "CMAKE_CXX_COMPILER": "g++-16",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "unixlike-gcc-16-release",
+      "displayName": "GCC 16 Release",
+      "description": "Target Unix-like OS with the GCC 16 compiler, release build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc-16",
+        "CMAKE_CXX_COMPILER": "g++-16",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
       "name": "unixlike-clang-21-debug",
       "displayName": "Clang 21 Debug",
       "description": "Target Unix-like OS with the Clang 21 compiler, debug build type",
@@ -251,6 +273,50 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang-21",
         "CMAKE_CXX_COMPILER": "clang++-21",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "unixlike-clang-22-debug",
+      "displayName": "Clang 22 Debug",
+      "description": "Target Unix-like OS with the Clang 22 compiler, debug build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-22",
+        "CMAKE_CXX_COMPILER": "clang++-22",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "unixlike-clang-22-release",
+      "displayName": "Clang 22 Release",
+      "description": "Target Unix-like OS with the Clang 22 compiler, release build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-22",
+        "CMAKE_CXX_COMPILER": "clang++-22",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "unixlike-clang-23-debug",
+      "displayName": "Clang 23 Debug",
+      "description": "Target Unix-like OS with the Clang 23 compiler, debug build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-23",
+        "CMAKE_CXX_COMPILER": "clang++-23",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "unixlike-clang-23-release",
+      "displayName": "Clang 23 Release",
+      "description": "Target Unix-like OS with the Clang 23 compiler, release build type",
+      "inherits": "conf-unixlike-common",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-23",
+        "CMAKE_CXX_COMPILER": "clang++-23",
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }
     },
@@ -354,6 +420,36 @@
       "name": "build-unixlike-clang-21-release",
       "displayName": "Linux Clang 21 Release",
       "configurePreset": "unixlike-clang-21-release"
+    },
+    {
+      "name": "build-unixlike-gcc-16-debug",
+      "displayName": "Linux GCC 16 Debug",
+      "configurePreset": "unixlike-gcc-16-debug"
+    },
+    {
+      "name": "build-unixlike-gcc-16-release",
+      "displayName": "Linux GCC 16 Release",
+      "configurePreset": "unixlike-gcc-16-release"
+    },
+    {
+      "name": "build-unixlike-clang-22-debug",
+      "displayName": "Linux Clang 22 Debug",
+      "configurePreset": "unixlike-clang-22-debug"
+    },
+    {
+      "name": "build-unixlike-clang-22-release",
+      "displayName": "Linux Clang 22 Release",
+      "configurePreset": "unixlike-clang-22-release"
+    },
+    {
+      "name": "build-unixlike-clang-23-debug",
+      "displayName": "Linux Clang 23 Debug",
+      "configurePreset": "unixlike-clang-23-debug"
+    },
+    {
+      "name": "build-unixlike-clang-23-release",
+      "displayName": "Linux Clang 23 Release",
+      "configurePreset": "unixlike-clang-23-release"
     }
   ],
   "testPresets": [
@@ -476,6 +572,36 @@
       "displayName": "Linux Clang 21 Release",
       "inherits": "test-common",
       "configurePreset": "unixlike-clang-21-release"
+    },
+    {
+      "name": "test-unixlike-gcc-16-debug",
+      "displayName": "Linux GCC 16 Debug",
+      "inherits": "test-common",
+      "configurePreset": "unixlike-gcc-16-debug"
+    },
+    {
+      "name": "test-unixlike-gcc-16-release",
+      "displayName": "Linux GCC 16 Release",
+      "inherits": "test-common",
+      "configurePreset": "unixlike-gcc-16-release"
+    },
+    {
+      "name": "test-unixlike-clang-22-debug",
+      "displayName": "Linux Clang 22 Debug",
+      "inherits": "test-common",
+      "configurePreset": "unixlike-clang-22-debug"
+    },
+    {
+      "name": "test-unixlike-clang-22-release",
+      "displayName": "Linux Clang 22 Release",
+      "inherits": "test-common",
+      "configurePreset": "unixlike-clang-22-release"
+    },
+    {
+      "name": "test-unixlike-clang-23-debug",
+      "displayName": "Linux Clang 23 Debug",
+      "inherits": "test-common",
+      "configurePreset": "unixlike-clang-23-debug"
     }
   ]
 }
