@@ -14,6 +14,7 @@ OPTION(ENABLE_INCLUDE_WHAT_YOU_USE "Enable static analysis with include-what-you
 OPTION(ENABLE_CACHE "Enable cache if available" ON)
 OPTION(ENABLE_DOXYGEN "Enable doxygen doc builds of source" OFF)
 OPTION(ENABLE_SPHINX "Enable Sphinx doc builds from docs/" ON)
+OPTION(BUILD_EXAMPLE "Build the example executable" ON)
 
 # Sanitizers
 OPTION(ENABLE_SANITIZER_UNDEFINED_BEHAVIOR "Enable undefined behavior sanitizer" OFF)
@@ -21,6 +22,7 @@ OPTION(ENABLE_SANITIZER_THREAD "Enable thread sanitizer" OFF)
 OPTION(ENABLE_SANITIZER_MEMORY "Enable memory sanitizer" OFF)
 OPTION(ENABLE_SANITIZER_ADDRESS "Enable address sanitizer" OFF)
 OPTION(ENABLE_SANITIZER_LEAK "Enable leak sanitizer" OFF)
+OPTION(ENABLE_FUZZING "Build libFuzzer targets (Clang only)" OFF)
 
 # others
 OPTION(ENABLE_COVERAGE "Enable coverage reporting for gcc/clang" OFF)

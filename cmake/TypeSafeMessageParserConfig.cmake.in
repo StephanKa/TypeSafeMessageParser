@@ -1,0 +1,5 @@
+@PACKAGE_INIT@
+
+INCLUDE("${CMAKE_CURRENT_LIST_DIR}/TypeSafeMessageParserTargets.cmake")
+
+CHECK_REQUIRED_COMPONENTS(TypeSafeMessageParser)

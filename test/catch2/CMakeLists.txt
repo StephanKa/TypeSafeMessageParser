@@ -1,5 +1,4 @@
 FIND_PACKAGE(Catch2 REQUIRED)
-FIND_PACKAGE(spdlog REQUIRED)
 
 
 INCLUDE(CTest)
@@ -7,8 +6,7 @@ INCLUDE(Catch)
 
 # Add a file containing a set of constexpr tests
 ADD_EXECUTABLE(tests tests.cpp)
-TARGET_LINK_LIBRARIES(tests PRIVATE project_options project_warnings Catch2::Catch2WithMain spdlog::spdlog_header_only)
-TARGET_INCLUDE_DIRECTORIES(tests PRIVATE ${PROJECT_SOURCE_DIR}/src/include)
+TARGET_LINK_LIBRARIES(tests PRIVATE TypeSafeMessageParser::TypeSafeMessageParser project_options project_warnings Catch2::Catch2WithMain)
 
 CATCH_DISCOVER_TESTS(
         tests
