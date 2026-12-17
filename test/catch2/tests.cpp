@@ -1422,6 +1422,63 @@ TEST_CASE("Parse frame fails with insufficient size")
     REQUIRE(result.error() == FieldRanges::ParseError::InvalidSize);
 }
 
+TEST_CASE("Runtime frame builder and fixed-capacity storage check bounds")
+{
+    using Frame = MessageParser::FrameDefinition<0xAA, 0x55, 3, true>;
+    constexpr std::array<std::uint8_t, 3> payload{ 1, 2, 3 };
+    constexpr auto built = MessageParser::buildFrame<Frame>(std::span<const std::uint8_t>{ payload });
+    STATIC_REQUIRE(built.has_value());
+    STATIC_REQUIRE(built->size() == Frame::maxFrameSize);
+    STATIC_REQUIRE(MessageParser::parseFrame<Frame>(built->span())->size() == 3);
+    constexpr std::array<std::uint8_t, 4> oversized{};
+    STATIC_REQUIRE(MessageParser::buildFrame<Frame>(std::span<const std::uint8_t>{ oversized }).error() == FieldRanges::ParseError::InvalidSize);
+
+    MessageParser::StaticVector<int, 1> values;
+    REQUIRE(values.push_back(4).has_value());
+    REQUIRE(values.push_back(5).error() == FieldRanges::ParseError::InvalidSize);
+    REQUIRE(values.span()[0] == 4);
+    REQUIRE(values.resize(0).has_value());
+    REQUIRE(values.resize(1).has_value());
+    REQUIRE(values.span()[0] == 0);
+    REQUIRE(values.resize(2).error() == FieldRanges::ParseError::InvalidSize);
+}
+
+TEST_CASE("Streaming frames handle chunks, errors, resynchronization and reset")
+{
+    using Frame = MessageParser::FrameDefinition<0xAA, 0x55, 3, true>;
+    constexpr auto first = MessageParser::buildFrame<Frame>(std::array<std::uint8_t, 2>{ 1, 2 });
+    constexpr auto second = MessageParser::buildFrame<Frame>(std::array<std::uint8_t, 1>{ 3 });
+    MessageParser::FrameStreamParser<Frame> parser;
+    std::vector<std::vector<std::uint8_t>> received;
+    auto callback = [&received](std::span<const std::uint8_t> payload) { received.emplace_back(payload.begin(), payload.end()); };
+
+    constexpr std::array<std::uint8_t, 3> noise{ 0x12, 0xAA, 4 };
+    const auto rejected = parser.consume(noise, callback);
+    REQUIRE(rejected.invalidFrames == 1);
+    REQUIRE(rejected.discardedBytes == 3);
+    REQUIRE(rejected.lastFailure->code == FieldRanges::ParseError::InvalidSize);
+    REQUIRE(parser.consume(std::span{ first }.first(2), callback).frames == 0);
+    REQUIRE(parser.pendingSize() == 2);
+    REQUIRE(parser.consume(std::span{ first }.subspan(2), callback).frames == 1);
+
+    auto corrupt = first;
+    corrupt[4] ^= 1;
+    const auto badCrc = parser.consume(corrupt, callback);
+    REQUIRE(badCrc.invalidFrames == 1);
+    REQUIRE(badCrc.lastFailure->code == FieldRanges::ParseError::ChecksumMismatch);
+
+    std::array<std::uint8_t, first.size() + second.size()> combined{};
+    std::ranges::copy(first, combined.begin());
+    std::ranges::copy(second, combined.begin() + first.size());
+    REQUIRE(parser.consume(combined, callback).frames == 2);
+    REQUIRE(received == std::vector<std::vector<std::uint8_t>>{ { 1, 2 }, { 1, 2 }, { 3 } });
+
+    REQUIRE(parser.consume(std::span{ first }.first(1), callback).frames == 0);
+    parser.reset();// For example, when a receive timeout expires.
+    REQUIRE(parser.pendingSize() == 0);
+    REQUIRE(parser.consume(second, callback).frames == 1);
+}
+
 TEST_CASE("Detailed field parsing reports the failing field and name")
 {
     static constexpr auto id = FieldConfiguration<0, std::uint8_t>{};
