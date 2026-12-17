@@ -11,10 +11,7 @@ class TypeSafeMessageParserConan(ConanFile):
     settings = 'os', 'compiler', 'build_type', 'arch'
     generators = 'CMakeDeps'
     exports_sources = 'CMakeLists.txt', 'cmake/*', 'src/CMakeLists.txt', 'src/include/*', 'templates/*'
-    default_options = {'spdlog/*:header_only': True}
-
     def requirements(self):
-        self.requires('spdlog/1.17.0')
         self.requires('catch2/3.15.0')
 
     def layout(self):

@@ -1,7 +1,26 @@
 #include <MessageParser.h>
 #include <array>
 #include <cstdint>
-#include <spdlog/spdlog.h>
+#include <format>
+#include <utility>
+#include <version>
+#if defined(__cpp_lib_print) && __cpp_lib_print >= 202207L
+#include <cstdio>
+#include <print>
+#else
+#include <iostream>
+#endif
+
+template<typename... Args>
+void printLine(bool error, std::format_string<Args...> format, Args &&...args)
+{
+#if defined(__cpp_lib_print) && __cpp_lib_print >= 202207L
+    std::println(error ? stderr : stdout, format, std::forward<Args>(args)...);
+#else
+    auto &stream = error ? std::cerr : std::cout;
+    stream << std::format(format, std::forward<Args>(args)...) << '\n';
+#endif
+}
 
 // example enums for message fields
 enum class Status : std::uint8_t
@@ -69,28 +88,28 @@ int main()
 
     // Validate entire message at compile time
     constexpr bool allValid = MessageParser::validateMessage(msg.data, DataFields::A, DataFields::B, DataFields::C, DataFields::D, DataFields::E, DataFields::F, DataFields::G, DataFields::H, DataFields::I);
-    spdlog::info("All fields valid: {}", allValid);
+    printLine(false, "All fields valid: {}", allValid);
 
     constexpr auto type = MessageParser::convertByteType(msg.data, DataFields::B);
     if constexpr (type.has_value())
     {
-        spdlog::info("type: {}", std::to_underlying(type.value()));
+        printLine(false, "type: {}", std::to_underlying(type.value()));
     }
 
     constexpr auto typeH = MessageParser::convertByteType(msg.data, DataFields::H);
     if constexpr (typeH.has_value())
     {
-        spdlog::info("typeH: {}", std::to_underlying(typeH.value()));
+        printLine(false, "typeH: {}", std::to_underlying(typeH.value()));
     }
     else
     {
-        spdlog::error("typeH error: {}", FieldRanges::to_string(typeH.error()));
+        printLine(true, "typeH error: {}", FieldRanges::to_string(typeH.error()));
     }
 
     constexpr auto typeI = MessageParser::convertByteType(msg.data, DataFields::I);
     if constexpr (typeI.has_value())
     {
-        spdlog::info("typeI: {}", typeI.value());
+        printLine(false, "typeI: {}", typeI.value());
     }
 
     // Little-endian example
@@ -98,7 +117,7 @@ int main()
     constexpr auto sensorVal = MessageParser::convertByteType(sensorMsg, LittleEndianFields::sensor);
     if constexpr (sensorVal.has_value())
     {
-        spdlog::info("Sensor (LE): {}", sensorVal.value());
+        printLine(false, "Sensor (LE): {}", sensorVal.value());
     }
 
     return 0;
