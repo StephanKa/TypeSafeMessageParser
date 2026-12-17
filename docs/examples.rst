@@ -543,3 +543,303 @@ Parse fields that may or may not be present:
            uint16_t value = **opt; // The optional field was present and valid
        }
    }
+
+Versioned Variable-Length Messages
+----------------------------------
+
+Select a payload schema by version while using a length prefix to delimit its data.
+This example accepts version 1 packets with temperature and status, and version 2
+packets with temperature, humidity, and status. Trailing bytes and unexpected
+payload lengths are rejected.
+
+.. code-block:: cpp
+
+   #include "MessageParser.h"
+
+   #include <cstdint>
+   #include <expected>
+   #include <optional>
+   #include <span>
+
+   struct Reading {
+       int16_t temperature;
+       uint8_t status;
+       std::optional<uint16_t> humidity;
+   };
+
+   struct Version1Payload {
+       static constexpr auto temperature = FieldConfiguration<0, int16_t,
+           FieldRanges::MinMaxRange{.min = int16_t{-4000}, .max = int16_t{12500}},
+           ByteOrder::LittleEndian>{};
+       static constexpr auto status = FieldConfiguration<2, uint8_t>{};
+   };
+
+   struct Version2Payload {
+       static constexpr auto temperature = Version1Payload::temperature;
+       static constexpr auto humidity = FieldConfiguration<2, uint16_t,
+           FieldRanges::MinMaxRange{.min = uint16_t{0}, .max = uint16_t{1000}},
+           ByteOrder::LittleEndian>{};
+       static constexpr auto status = FieldConfiguration<4, uint8_t>{};
+   };
+
+   std::expected<Reading, FieldRanges::ParseFailure>
+   parseVersionedPacket(std::span<const uint8_t> packet) {
+       if (packet.empty()) {
+           return std::unexpected(FieldRanges::ParseFailure{
+               .code = FieldRanges::ParseError::InvalidSize, .byteOffset = 0});
+       }
+
+       const uint8_t version = packet[0];
+       auto lengthPrefixed = MessageParser::parseLengthPrefixed(packet.subspan(1));
+       if (!lengthPrefixed) {
+           return std::unexpected(lengthPrefixed.error());
+       }
+       if (!lengthPrefixed->remainder.empty()) {
+           return std::unexpected(FieldRanges::ParseFailure{
+               .code = FieldRanges::ParseError::InvalidSize,
+               .byteOffset = packet.size() - lengthPrefixed->remainder.size()});
+       }
+
+       const auto payload = lengthPrefixed->value;
+       if (version == 1) {
+           if (payload.size() != 3) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = FieldRanges::ParseError::InvalidSize, .byteOffset = 2});
+           }
+           auto temperature = MessageParser::convertByteType(
+               payload, Version1Payload::temperature);
+           auto status = MessageParser::convertByteType(payload, Version1Payload::status);
+           if (!temperature) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = temperature.error(), .byteOffset = 2});
+           }
+           if (!status) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = status.error(), .byteOffset = 4});
+           }
+           return Reading{*temperature, *status, std::nullopt};
+       }
+
+       if (version == 2) {
+           if (payload.size() != 5) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = FieldRanges::ParseError::InvalidSize, .byteOffset = 2});
+           }
+           auto temperature = MessageParser::convertByteType(
+               payload, Version2Payload::temperature);
+           auto humidity = MessageParser::convertByteType(payload, Version2Payload::humidity);
+           auto status = MessageParser::convertByteType(payload, Version2Payload::status);
+           if (!temperature) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = temperature.error(), .byteOffset = 2});
+           }
+           if (!humidity) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = humidity.error(), .byteOffset = 4});
+           }
+           if (!status) {
+               return std::unexpected(FieldRanges::ParseFailure{
+                   .code = status.error(), .byteOffset = 6});
+           }
+           return Reading{*temperature, *status, *humidity};
+       }
+
+       return std::unexpected(FieldRanges::ParseFailure{
+           .code = FieldRanges::ParseError::ValueNotExist, .byteOffset = 0});
+   }
+
+The wire layout is ``[version][payload length][payload...]``. The length prefix
+delimits the payload, and each version's schema describes only the fields present
+in that version.
+
+Incremental Serial Receive Loop
+-------------------------------
+
+Keep one ``FrameStreamParser`` per serial connection and pass each read to it.
+It buffers incomplete frames across calls, invokes the callback for complete valid
+frames, and reports malformed frames so the caller can log or count them.
+
+.. code-block:: cpp
+
+   #include "MessageParser.h"
+
+   #include <array>
+   #include <cstdint>
+   #include <iostream>
+   #include <span>
+
+   using SerialFrame = MessageParser::FrameDefinition<0xA5, 0x5A, 32, true>;
+
+   void handleSerialChunk(
+       MessageParser::FrameStreamParser<SerialFrame>& parser,
+       std::span<const uint8_t> bytes) {
+       const auto result = parser.consume(bytes, [](std::span<const uint8_t> payload) {
+           static constexpr auto commandId = FieldConfiguration<0, uint8_t>{};
+           auto command = MessageParser::convertByteType(payload, commandId);
+           if (!command) {
+               std::cerr << "Invalid command field: "
+                         << FieldRanges::to_string(command.error()) << '\n';
+               return;
+           }
+           std::cout << "Received command " << unsigned(*command) << '\n';
+       });
+
+       if (result.invalidFrames != 0 && result.lastFailure) {
+           std::cerr << "Rejected " << result.invalidFrames
+                     << " frame(s); last error: " << *result.lastFailure << '\n';
+       }
+   }
+
+   void receiveSerialData() {
+       MessageParser::FrameStreamParser<SerialFrame> parser;
+       const auto frame = MessageParser::buildFrame<SerialFrame>(
+           std::array<uint8_t, 2>{0x01, 0x02});
+       const auto bytes = std::span<const uint8_t>{frame};
+
+       // These two reads together form one frame.
+       handleSerialChunk(parser, bytes.first(3));
+       handleSerialChunk(parser, bytes.subspan(3));
+
+       // A damaged CRC is reported and the parser can continue with later input.
+       auto damagedFrame = frame;
+       damagedFrame[4] ^= 0xFF;
+       handleSerialChunk(parser, damagedFrame);
+   }
+
+``FrameStreamParser`` invokes the callback synchronously; do not retain the payload
+span after the callback returns. ``StreamResult`` also exposes discarded-byte and
+invalid-frame counts for connection-level diagnostics.
+
+Encode-Decode Round Trip
+------------------------
+
+Use the same field schema to validate values during encoding and interpret them
+during decoding.
+
+.. code-block:: cpp
+
+   #include "MessageParser.h"
+
+   #include <array>
+   #include <cstdint>
+   #include <expected>
+
+   struct CommandFields {
+       static constexpr auto id = FieldConfiguration<0, uint8_t,
+           FieldRanges::MinMaxRange{.min = uint8_t{1}, .max = uint8_t{3}}>{};
+       static constexpr auto level = FieldConfiguration<1, uint16_t,
+           FieldRanges::MinMaxRange{.min = uint16_t{0}, .max = uint16_t{1000}},
+           ByteOrder::LittleEndian>{};
+       static constexpr auto flags = FieldConfiguration<3, uint8_t,
+           FieldRanges::MinMaxRange{.min = uint8_t{0}, .max = uint8_t{15}}>{};
+   };
+
+   std::expected<std::array<uint8_t, 4>, FieldRanges::ParseError>
+   encodeCommand(uint8_t id, uint16_t level, uint8_t flags) {
+       std::array<uint8_t, 4> bytes{};
+       if (auto result = MessageParser::encodeFieldChecked(bytes, CommandFields::id, id);
+           !result) {
+           return std::unexpected(result.error());
+       }
+       if (auto result = MessageParser::encodeFieldChecked(bytes, CommandFields::level, level);
+           !result) {
+           return std::unexpected(result.error());
+       }
+       if (auto result = MessageParser::encodeFieldChecked(bytes, CommandFields::flags, flags);
+           !result) {
+           return std::unexpected(result.error());
+       }
+       return bytes;
+   }
+
+   std::expected<void, FieldRanges::ParseError> commandRoundTrip() {
+       constexpr uint8_t expectedId = 2;
+       constexpr uint16_t expectedLevel = 750;
+       constexpr uint8_t expectedFlags = 0x05;
+
+       auto bytes = encodeCommand(expectedId, expectedLevel, expectedFlags);
+       if (!bytes) {
+           return std::unexpected(bytes.error());
+       }
+
+       auto id = MessageParser::convertByteType(*bytes, CommandFields::id);
+       auto level = MessageParser::convertByteType(*bytes, CommandFields::level);
+       auto flags = MessageParser::convertByteType(*bytes, CommandFields::flags);
+       if (!id) return std::unexpected(id.error());
+       if (!level) return std::unexpected(level.error());
+       if (!flags) return std::unexpected(flags.error());
+
+       if (*id != expectedId || *level != expectedLevel || *flags != expectedFlags) {
+           return std::unexpected(FieldRanges::ParseError::ValueNotExist);
+       }
+       return {};
+   }
+
+If a value is outside its configured range, ``encodeCommand`` returns the
+corresponding parse error instead of producing an invalid command.
+
+Protocol Error-Handling Demo
+----------------------------
+
+This example separates framing failures (size or checksum) from payload validation
+failures (range), and prints the resulting error for each input.
+
+.. code-block:: cpp
+
+   #include "MessageParser.h"
+
+   #include <array>
+   #include <cstdint>
+   #include <expected>
+   #include <iostream>
+   #include <span>
+
+   using CheckedFrame = MessageParser::FrameDefinition<0xA5, 0x5A, 8, true>;
+
+   static constexpr auto measuredValue = FieldConfiguration<0, uint8_t,
+       FieldRanges::MinMaxRange{.min = uint8_t{1}, .max = uint8_t{10}}>{};
+
+   std::expected<uint8_t, FieldRanges::ParseFailure>
+   parseMeasuredFrame(std::span<const uint8_t> bytes) {
+       auto payload = MessageParser::parseFrameDetailed<CheckedFrame>(bytes);
+       if (!payload) {
+           return std::unexpected(payload.error());
+       }
+
+       auto value = MessageParser::convertByteType(*payload, measuredValue);
+       if (!value) {
+           return std::unexpected(FieldRanges::ParseFailure{
+               .code = value.error(), .byteOffset = 2});
+       }
+       return *value;
+   }
+
+   void reportFrame(std::span<const uint8_t> bytes) {
+       auto value = parseMeasuredFrame(bytes);
+       if (!value) {
+           std::cout << FieldRanges::to_string(value.error().code)
+                     << " at byte " << value.error().byteOffset << '\n';
+           return;
+       }
+       std::cout << "Measurement: " << unsigned(*value) << '\n';
+   }
+
+   void demonstrateFrameErrors() {
+       const auto valid = MessageParser::buildFrame<CheckedFrame>(
+           std::array<uint8_t, 1>{5});
+       const auto outOfRange = MessageParser::buildFrame<CheckedFrame>(
+           std::array<uint8_t, 1>{42});
+
+       auto badChecksum = valid;
+       badChecksum[3] ^= 0xFF;
+       const auto truncated = std::span<const uint8_t>{valid}.first(valid.size() - 1);
+
+       reportFrame(valid);       // Valid frame and in-range value
+       reportFrame(outOfRange);  // Payload value is above the configured range
+       reportFrame(badChecksum); // CRC-8 mismatch
+       reportFrame(truncated);   // Incomplete frame
+   }
+
+The range error comes from ``convertByteType`` after the frame is verified. Frame
+validation returns ``ParseFailure``, which includes the error code and the relevant
+byte offset.
