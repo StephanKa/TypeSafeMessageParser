@@ -5,20 +5,28 @@
 
 A **header-only, compile-time type-safe message parser library for C++23**. It parses raw byte arrays — such as those received from CAN bus, serial lines, or other embedded communication protocols — into strongly-typed C++ values with validated ranges, all evaluated at compile time where possible.
 
-## Quick start
+## Quick Start
+
+Include the headers from `src/include` and compile with C++23:
 
 ```cpp
 #include <MessageParser.h>
+#include <cstdint>
+#include <tuple>
 
 constexpr auto temperature = NamedFieldConfiguration<0, std::uint16_t>{ .name = "temperature" };
 constexpr auto message = MessageParser::makeMessage(temperature);
 constexpr auto bytes = message.encode({ 42 });
-static_assert(bytes && message.roundTrips({ 42 }));
-auto parsed = message.parse(*bytes); // expected<tuple<uint16_t>, ParseFailure>
+static_assert(bytes.has_value());
+constexpr auto parsed = message.parse(*bytes);
+static_assert(parsed.has_value() && std::get<0>(*parsed) == 42);
 ```
 
-`makeMessage()` supports checked whole-message parsing and encoding; the
-individual-field functions below remain available for advanced use.
+`encode()` and `parse()` return `std::expected` values, so errors can be checked before accessing the result.
+
+To try this in [Compiler Explorer](https://godbolt.org/), run `python scripts/amalgamate.py` in the repository,
+paste the generated `single_include/MessageParser.h` into the editor, then append the example above without
+the `#include <MessageParser.h>` line. Select a C++23 compiler and add `-std=c++23` to its options.
 
 ## Features
 
