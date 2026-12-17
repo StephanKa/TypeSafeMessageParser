@@ -15,9 +15,10 @@ namespace MessageParser
         consteval auto makeCrcTable()
         {
             std::array<T, 256> table{};
-            for (std::size_t i = 0; i < table.size(); ++i)
+            std::size_t i = 0;
+            for (auto &entry : table)
             {
-                T crc = static_cast<T>(i);
+                T crc = static_cast<T>(i++);
                 if constexpr (!Reflected && sizeof(T) > 1)
                     crc = static_cast<T>(crc << ((sizeof(T) - 1) * 8));
                 for (int bit = 0; bit < 8; ++bit)
@@ -27,7 +28,7 @@ namespace MessageParser
                     else
                         crc = static_cast<T>((crc << 1) ^ ((crc & (T{ 1 } << (sizeof(T) * 8 - 1))) ? Polynomial : 0));
                 }
-                table[i] = crc;
+                entry = crc;
             }
             return table;
         }

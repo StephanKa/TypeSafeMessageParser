@@ -148,9 +148,9 @@ namespace MessageParser
                 valueBit = Field::bitLen - 1 - i;
             }
             const auto mask = static_cast<std::uint8_t>(1U << bitIndex);
-            auto byte = static_cast<std::uint8_t>(msg[byteIndex]);
+            auto byte = static_cast<std::uint8_t>(msg.at(byteIndex));
             byte = static_cast<std::uint8_t>((byte & static_cast<std::uint8_t>(~mask)) | (((raw >> valueBit) & 1U) != 0 ? mask : 0));
-            msg[byteIndex] = static_cast<T>(byte);
+            msg.at(byteIndex) = static_cast<T>(byte);
         }
         return {};
     }
@@ -234,7 +234,12 @@ namespace MessageParser
             if constexpr (IsBitFieldConfiguration<Field>)
             {
                 if constexpr (requires { Field::dbcOrder; })
-                    return { Field::byteIndex, 0, Field::bitLen, Field::startBit, Field::dbcOrder == DbcBitOrder::Intel ? 2 : 3 };
+                {
+                    if constexpr (Field::dbcOrder == DbcBitOrder::Intel)
+                        return { Field::byteIndex, 0, Field::bitLen, Field::startBit, 2 };
+                    else
+                        return { Field::byteIndex, 0, Field::bitLen, Field::startBit, 3 };
+                }
                 else
                     return { Field::byteIndex, Field::bitOff, Field::bitLen, 0, 1 };
             }

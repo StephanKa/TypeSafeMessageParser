@@ -41,7 +41,7 @@ namespace MessageParser
         [[nodiscard]] constexpr bool dispatchImpl(IdType id, const Payload &payload, std::index_sequence<Is...>) const
         {
             bool found = false;
-            ((std::get<Is>(entries).id == id ? (std::get<Is>(entries).parser(payload), found = true, 0) : 0), ...);
+            ((std::tuple_element_t<Is, std::tuple<Entries...>>::id == id ? (std::get<Is>(entries).parser(payload), found = true, 0) : 0), ...);
             return found;
         }
     };

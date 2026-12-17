@@ -123,7 +123,7 @@ TEST_CASE("Check MinMaxRange with above upper range data")
 TEST_CASE("Check MinMaxRange complete range")
 {
     using Type = uint8_t;
-    constexpr FieldRanges::MinMaxRange range{ .min = 20, .max = 240 };
+    constexpr FieldRanges::MinMaxRange range{ .min = Type{ 20 }, .max = Type{ 240 } };
     static constexpr auto val = FieldConfiguration<0, Type, range>{};
     struct Message
     {
@@ -640,11 +640,11 @@ TEST_CASE("MessageSchema parse forwards to parseMessage")
 
 TEST_CASE("Declarative messages encode and parse checked field tuples")
 {
-    constexpr auto big = NamedFieldConfiguration<0, std::uint16_t>{ .name = "big" };
-    constexpr auto little = NamedFieldConfiguration<3, std::uint16_t,
+    static constexpr auto big = NamedFieldConfiguration<0, std::uint16_t>{ .name = "big" };
+    static constexpr auto little = NamedFieldConfiguration<3, std::uint16_t,
       FieldRanges::MinMaxRange{ .min = std::uint16_t{ 10 }, .max = std::uint16_t{ 1000 } }, ByteOrder::LittleEndian>{ .name = "little" };
     constexpr auto message = MessageParser::makeMessage(big, little);
-    constexpr decltype(message)::Values values{ 0x1234, 500 };
+    constexpr decltype(message)::Values values{ std::uint16_t{ 0x1234 }, std::uint16_t{ 500 } };
     constexpr auto encoded = message.encode(values);
     STATIC_REQUIRE(decltype(message)::sizeBytes() == 5);
     STATIC_REQUIRE(encoded.has_value());
@@ -653,12 +653,12 @@ TEST_CASE("Declarative messages encode and parse checked field tuples")
     STATIC_REQUIRE(message.validate(*encoded));
     STATIC_REQUIRE(std::get<1>(*message.parse(*encoded)) == 500);
 
-    constexpr auto invalid = message.encode(decltype(message)::Values{ 0, 9 });
+    constexpr auto invalid = message.encode(decltype(message)::Values{ std::uint16_t{ 0 }, std::uint16_t{ 9 } });
     STATIC_REQUIRE_FALSE(invalid.has_value());
     STATIC_REQUIRE(invalid.error().code == FieldRanges::ParseError::BelowRange);
     STATIC_REQUIRE(invalid.error().fieldIndex == 1);
     STATIC_REQUIRE(invalid.error().fieldName == "little");
-    STATIC_REQUIRE_FALSE(message.roundTrips(decltype(message)::Values{ 0, 9 }));
+    STATIC_REQUIRE_FALSE(message.roundTrips(decltype(message)::Values{ std::uint16_t{ 0 }, std::uint16_t{ 9 } }));
 
     constexpr std::array<std::uint8_t, 4> shortBytes{};
     const auto parsed = message.parse(std::span<const std::uint8_t>{ shortBytes });
@@ -673,14 +673,14 @@ TEST_CASE("DBC bit fields encode and decode Intel and Motorola numbering")
     constexpr auto motorola = DbcBitFieldConfiguration<3, 12, std::uint16_t, DbcBitOrder::Motorola>{};
     constexpr auto intelMessage = MessageParser::makeMessage(intel);
     constexpr auto motorolaMessage = MessageParser::makeMessage(motorola);
-    constexpr auto intelBytes = intelMessage.encode({ 0xABC });
-    constexpr auto motorolaBytes = motorolaMessage.encode({ 0xABC });
+    constexpr auto intelBytes = intelMessage.encode({ std::uint16_t{ 0xABC } });
+    constexpr auto motorolaBytes = motorolaMessage.encode({ std::uint16_t{ 0xABC } });
     STATIC_REQUIRE(intelBytes.has_value());
     STATIC_REQUIRE(*intelBytes == std::array<std::uint8_t, 2>{ 0xC0, 0xAB });
     STATIC_REQUIRE(*motorolaBytes == std::array<std::uint8_t, 2>{ 0x0A, 0xBC });
-    STATIC_REQUIRE(intelMessage.roundTrips({ 0xABC }));
-    STATIC_REQUIRE(motorolaMessage.roundTrips({ 0xABC }));
-    STATIC_REQUIRE(intelMessage.encode({ 0x1000 }).error().code == FieldRanges::ParseError::AboveRange);
+    STATIC_REQUIRE(intelMessage.roundTrips({ std::uint16_t{ 0xABC } }));
+    STATIC_REQUIRE(motorolaMessage.roundTrips({ std::uint16_t{ 0xABC } }));
+    STATIC_REQUIRE(intelMessage.encode({ std::uint16_t{ 0x1000 } }).error().code == FieldRanges::ParseError::AboveRange);
     const std::array<std::uint8_t, 1> shortBytes{};
     REQUIRE(MessageParser::convertBitField(std::span<const std::uint8_t>{ shortBytes }, intel).error() == FieldRanges::ParseError::InvalidSize);
 }
@@ -696,9 +696,9 @@ TEST_CASE("Bit fields support 64 bits across nine bytes and signed values")
 
     constexpr auto signedField = DbcBitFieldConfiguration<3, 12, std::int16_t, DbcBitOrder::Motorola>{};
     constexpr auto signedMessage = MessageParser::makeMessage(signedField);
-    STATIC_REQUIRE(signedMessage.roundTrips({ -11 }));
-    STATIC_REQUIRE(signedMessage.encode({ -2049 }).error().code == FieldRanges::ParseError::BelowRange);
-    STATIC_REQUIRE(signedMessage.encode({ 2048 }).error().code == FieldRanges::ParseError::AboveRange);
+    STATIC_REQUIRE(signedMessage.roundTrips({ std::int16_t{ -11 } }));
+    STATIC_REQUIRE(signedMessage.encode({ std::int16_t{ -2049 } }).error().code == FieldRanges::ParseError::BelowRange);
+    STATIC_REQUIRE(signedMessage.encode({ std::int16_t{ 2048 } }).error().code == FieldRanges::ParseError::AboveRange);
 
     std::array<std::uint8_t, 2> bytes{ 0xF0, 0x00 };
     REQUIRE(MessageParser::encodeBitFieldChecked(bytes, signedField, std::int16_t{ -11 }).has_value());
@@ -721,8 +721,8 @@ TEST_CASE("Layout reports gaps and bit-precise overlaps")
     STATIC_REQUIRE(overlap.firstOverlap == 0);
     STATIC_REQUIRE(overlap.secondOverlap == 2);
     constexpr auto message = MessageParser::makeMessage(High{}, Low{});
-    STATIC_REQUIRE(message.roundTrips({ 0xA, 0xB }));
-    STATIC_REQUIRE(*message.encode({ 0xA, 0xB }) == std::array<std::uint8_t, 1>{ 0xAB });
+    STATIC_REQUIRE(message.roundTrips({ std::uint8_t{ 0xA }, std::uint8_t{ 0xB } }));
+    STATIC_REQUIRE(*message.encode({ std::uint8_t{ 0xA }, std::uint8_t{ 0xB } }) == std::array<std::uint8_t, 1>{ 0xAB });
 }
 
 // ===========================================================================

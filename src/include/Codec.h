@@ -294,6 +294,10 @@ namespace MessageParser
         {
             if constexpr (requires { BitField::dbcOrder; })
             {
+#ifdef _MSC_VER
+                // The field extent is checked above; MSVC cannot infer the DBC traversal bounds.
+#pragma warning(suppress : 28020)
+#endif
                 const auto bit = static_cast<std::uint64_t>((msg[dbcBit / 8] >> (dbcBit % 8)) & 1U);
                 if constexpr (BitField::dbcOrder == DbcBitOrder::Intel)
                     raw |= bit << i;
