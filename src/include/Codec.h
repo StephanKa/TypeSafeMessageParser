@@ -275,31 +275,76 @@ namespace MessageParser
     {
         using Type = std::remove_cvref_t<decltype(BitField::type)>;
 
-        // Assemble the raw bits from the relevant bytes
-        std::uint32_t raw = 0;
-        constexpr std::size_t totalBits = BitField::bitOff + BitField::bitLen;
-        constexpr std::size_t bytesNeeded = (totalBits + 7) / 8;
-        static_assert(BitField::bitLen > 0 && BitField::bitLen <= 32, "Bit-field width must be between 1 and 32 bits.");
-        static_assert(totalBits <= 32, "Bit-field offset plus width cannot exceed the 32-bit decoder.");
-
         if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
-            static_assert(BitField::byteIndex <= messageSize && bytesNeeded <= messageSize - BitField::byteIndex,
+            static_assert(BitField::byteIndex <= messageSize && BitField::byteLength <= messageSize - BitField::byteIndex,
               "Bit-field extends beyond the message bounds; check its byte index and bit width.");
         }
-
-        for (std::size_t i = 0; i < bytesNeeded; ++i)
+        else if (BitField::byteIndex > msg.size() || BitField::byteLength > msg.size() - BitField::byteIndex)
         {
-            raw |= (static_cast<std::uint32_t>(msg.at(BitField::byteIndex + i)) << ((bytesNeeded - 1 - i) * 8));
+            return std::expected<decltype(BitField::type), FieldRanges::ParseError>{ std::unexpected(FieldRanges::ParseError::InvalidSize) };
         }
 
-        // Shift right to align the field to bit 0, then mask
-        constexpr std::size_t shift = (bytesNeeded * 8) - totalBits;
-        constexpr std::uint32_t mask = (BitField::bitLen >= 32) ? 0xFFFFFFFF : ((1u << BitField::bitLen) - 1u);
-        const auto value = static_cast<Type>((raw >> shift) & mask);
+        std::uint64_t raw{};
+        std::size_t dbcBit{};
+        if constexpr (requires { BitField::dbcOrder; })
+            dbcBit = BitField::startBit;
+        for (std::size_t i = 0; i < BitField::bitLen; ++i)
+        {
+            if constexpr (requires { BitField::dbcOrder; })
+            {
+                const auto bit = static_cast<std::uint64_t>((msg[dbcBit / 8] >> (dbcBit % 8)) & 1U);
+                if constexpr (BitField::dbcOrder == DbcBitOrder::Intel)
+                    raw |= bit << i;
+                else
+                    raw = (raw << 1) | bit;
+                if (i + 1 < BitField::bitLen)
+                    dbcBit = BitField::dbcOrder == DbcBitOrder::Intel ? dbcBit + 1 : (dbcBit % 8 == 0 ? dbcBit + 15 : dbcBit - 1);
+            }
+            else
+            {
+                const auto bit = BitField::bitOff + i;
+                raw = (raw << 1) | static_cast<std::uint64_t>((msg[BitField::byteIndex + bit / 8] >> (7 - bit % 8)) & 1U);
+            }
+        }
 
+        using Base = DefaultRangeValueType<Type>;
+        if constexpr (std::is_signed_v<Base> && BitField::bitLen < 64)
+        {
+            if ((raw & (std::uint64_t{ 1 } << (BitField::bitLen - 1))) != 0)
+                raw |= (~std::uint64_t{ 0 }) << BitField::bitLen;
+        }
+        const auto value = static_cast<Type>(static_cast<Base>(raw));
         return RangeChecker<BitField>(value);
+    }
+
+    namespace detail
+    {
+        [[nodiscard]] constexpr bool finite(double value) noexcept
+        {
+            return value >= -std::numeric_limits<double>::max() && value <= std::numeric_limits<double>::max();
+        }
+    }// namespace detail
+
+    template<IsScaledFieldConfiguration Field>
+    [[nodiscard]] constexpr std::expected<double, FieldRanges::ParseError> convertScaled(const auto &msg, const Field &field)
+    {
+        if (!detail::finite(field.factor) || field.factor == 0 || !detail::finite(field.offset))
+            return std::unexpected(FieldRanges::ParseError::CustomValidationFailed);
+        const auto &rawField = static_cast<const typename Field::raw_field_type &>(field);
+        const auto raw = [&] {
+            if constexpr (IsBitFieldConfiguration<typename Field::raw_field_type>)
+                return convertBitField(msg, rawField);
+            else
+                return convertByteType(msg, rawField);
+        }();
+        if (!raw)
+            return std::unexpected(raw.error());
+        const double physical = static_cast<double>(valueForComparison(*raw)) * field.factor + field.offset;
+        if (!detail::finite(physical))
+            return std::unexpected(FieldRanges::ParseError::AboveRange);
+        return physical;
     }
 
     // ========================================================================
@@ -426,7 +471,14 @@ namespace MessageParser
     [[nodiscard]] constexpr auto convertAllDetailedImpl(const Message &msg, const Field &field, const Fields &...fields)
       -> std::expected<std::tuple<decltype(Field::type), decltype(Fields::type)...>, FieldRanges::ParseFailure>
     {
-        const auto parsed = convertByteType(msg, field);
+        const auto parsed = [&] {
+            if constexpr (IsScaledFieldConfiguration<Field>)
+                return convertScaled(msg, field);
+            else if constexpr (IsBitFieldConfiguration<Field>)
+                return convertBitField(msg, field);
+            else
+                return convertByteType(msg, field);
+        }();
         if (!parsed)
         {
             if constexpr (IsNamedFieldConfiguration<Field>)

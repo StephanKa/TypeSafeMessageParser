@@ -61,8 +61,11 @@ template<std::size_t byteIdx,
 struct BitFieldConfiguration
 {
     static_assert(bitWidth > 0, "Bit-field width must be greater than zero.");
-    static_assert(bitWidth <= 32, "Bit-field width cannot exceed the 32-bit decoder.");
-    static_assert(bitOffset + bitWidth <= 32, "Bit-field offset plus width cannot exceed the 32-bit decoder.");
+    static_assert(bitWidth <= 64, "Bit-field width cannot exceed 64 bits.");
+    static_assert(bitOffset <= std::numeric_limits<std::size_t>::max() - bitWidth - 7, "Bit-field extent overflows size_t.");
+    static_assert(std::is_integral_v<DefaultRangeValueType<FieldType>> && !std::is_same_v<DefaultRangeValueType<FieldType>, bool>,
+      "Bit fields require an integral or enumeration type.");
+    static_assert(bitWidth <= std::numeric_limits<std::make_unsigned_t<DefaultRangeValueType<FieldType>>>::digits, "Bit-field width exceeds the value type.");
 
     static constexpr std::size_t byteIndex{ byteIdx };
     static constexpr std::size_t bitOff{ bitOffset };
@@ -71,6 +74,46 @@ struct BitFieldConfiguration
     static constexpr FieldType type{};
     static constexpr decltype(Range) range{ Range };
     static constexpr auto byteOrder{ ByteOrder::BigEndian };
+};
+
+enum class DbcBitOrder : std::uint8_t
+{
+    Intel,
+    Motorola
+};
+
+/// DBC start-bit numbering: Intel starts at the least significant bit, Motorola at the most significant bit.
+template<std::size_t StartBit,
+  std::size_t Width,
+  typename FieldType,
+  DbcBitOrder Order,
+  auto Range =
+    FieldRanges::MinMaxRange{ .min = std::numeric_limits<DefaultRangeValueType<FieldType>>::lowest(), .max = std::numeric_limits<DefaultRangeValueType<FieldType>>::max() }>
+struct DbcBitFieldConfiguration
+{
+    static_assert(Width > 0 && Width <= 64, "DBC bit-field width must be between 1 and 64 bits.");
+    static_assert(StartBit <= std::numeric_limits<std::size_t>::max() - 128, "DBC bit-field extent overflows size_t.");
+    static_assert(std::is_integral_v<DefaultRangeValueType<FieldType>> && !std::is_same_v<DefaultRangeValueType<FieldType>, bool>,
+      "DBC bit fields require an integral or enumeration type.");
+    static_assert(Width <= std::numeric_limits<std::make_unsigned_t<DefaultRangeValueType<FieldType>>>::digits, "DBC bit-field width exceeds the value type.");
+
+    [[nodiscard]] static consteval std::size_t lastBit()
+    {
+        std::size_t bit = StartBit;
+        for (std::size_t i = 1; i < Width; ++i)
+            bit = Order == DbcBitOrder::Intel ? bit + 1 : (bit % 8 == 0 ? bit + 15 : bit - 1);
+        return bit;
+    }
+
+    static constexpr std::size_t byteIndex{ StartBit / 8 };
+    static constexpr std::size_t bitOff{ StartBit % 8 };
+    static constexpr std::size_t bitLen{ Width };
+    static constexpr std::size_t byteLength{ lastBit() / 8 - byteIndex + 1 };
+    static constexpr std::size_t startBit{ StartBit };
+    static constexpr DbcBitOrder dbcOrder{ Order };
+    static constexpr FieldType type{};
+    static constexpr decltype(Range) range{ Range };
+    static constexpr auto byteOrder{ Order == DbcBitOrder::Intel ? ByteOrder::LittleEndian : ByteOrder::BigEndian };
 };
 
 // ============================================================================
@@ -91,6 +134,17 @@ struct NamedFieldConfiguration
     static constexpr decltype(Range) range{ Range };
     static constexpr ByteOrder byteOrder{ Order };
     std::string_view name{};
+};
+
+/// Interprets an integral raw field as physical = raw * factor + offset.
+template<typename RawField>
+struct ScaledFieldConfiguration : RawField
+{
+    using raw_field_type = RawField;
+    static constexpr double type{};
+    double factor{ 1.0 };
+    double offset{};
+    std::string_view unit{};
 };
 
 namespace MessageParser
@@ -119,6 +173,13 @@ namespace MessageParser
         { T::bitLen } -> std::convertible_to<std::size_t>;
         T::type;
         T::range;
+    };
+
+    template<typename T>
+    concept IsScaledFieldConfiguration = requires(T field) {
+        typename T::raw_field_type;
+        { field.factor } -> std::convertible_to<double>;
+        { field.offset } -> std::convertible_to<double>;
     };
 
     /// Concept for named field configurations
