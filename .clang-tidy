@@ -1,5 +1,6 @@
 ---
 Checks: "*,
+        modernize-*,
         -abseil-*,
         -altera-*,
         -android-*,
@@ -14,5 +15,5 @@ Checks: "*,
         -cppcoreguidelines-non-private-member-variables-in-classes,
         -misc-non-private-member-variables-in-classes,
 "
-HeaderFilterRegex: ''
+HeaderFilterRegex: '(^|[/\\])(src|test)[/\\]'
 FormatStyle:     none

@@ -55,6 +55,21 @@ Running Tests
    # Run with verbose output
    ctest --preset test-unixlike-clang-20-debug --output-on-failure
 
+Clang-Tidy
+----------
+
+The clang-tidy configuration enables the ``modernize-*`` checks (except the
+project's trailing-return-type style) and reports diagnostics in first-party
+headers. To focus on modernization findings without a compilation database:
+
+.. code-block:: bash
+
+   clang-tidy src/main.cpp --checks='-*,modernize-*,-modernize-use-trailing-return-type' \
+     -- -std=c++23 -Isrc/include
+
+For the Catch2 tests and benchmarks, also pass the Catch2 include directory as
+an ``-isystem`` compiler argument.
+
 Running Benchmarks
 ------------------
 
