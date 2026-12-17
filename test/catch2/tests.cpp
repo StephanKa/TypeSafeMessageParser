@@ -1117,6 +1117,38 @@ TEST_CASE("Roundtrip encode-decode uint16_t preserves value")
 // CRC / Checksum tests
 // ===========================================================================
 
+TEST_CASE("CRC constexpr and runtime paths agree for all byte values")
+{
+    static constexpr auto data = [] {
+        std::array<std::uint8_t, 256> bytes{};
+        for (std::size_t i = 0; i < bytes.size(); ++i)
+            bytes[i] = static_cast<std::uint8_t>(i);
+        return bytes;
+    }();
+    static constexpr std::array<std::size_t, 6> lengths{ 0, 1, 7, 32, 128, 256 };
+    static constexpr auto expected = [] {
+        std::array<std::array<std::uint32_t, 3>, lengths.size()> values{};
+        for (std::size_t i = 0; i < lengths.size(); ++i)
+        {
+            const auto payload = std::span<const std::uint8_t>{ data }.first(lengths[i]);
+            values[i] = { MessageParser::computeCrc8(payload), MessageParser::computeCrc16(payload), MessageParser::computeCrc32(payload) };
+        }
+        return values;
+    }();
+    for (std::size_t i = 0; i < lengths.size(); ++i)
+    {
+        const auto payload = std::span<const std::uint8_t>{ data }.first(lengths[i]);
+        REQUIRE(MessageParser::computeCrc8(payload) == expected[i][0]);
+        REQUIRE(MessageParser::computeCrc16(payload) == expected[i][1]);
+        REQUIRE(MessageParser::computeCrc32(payload) == expected[i][2]);
+    }
+
+    constexpr std::array<std::uint8_t, 9> check{ '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+    STATIC_REQUIRE(MessageParser::computeCrc8(check) == 0xF4);
+    STATIC_REQUIRE(MessageParser::computeCrc16(check) == 0x29B1);
+    STATIC_REQUIRE(MessageParser::computeCrc32(check) == 0xCBF43926);
+}
+
 TEST_CASE("CRC-8 computation")
 {
     std::array<uint8_t, 3> data = { 0x01, 0x02, 0x03 };

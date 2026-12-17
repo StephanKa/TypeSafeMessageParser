@@ -151,10 +151,50 @@ TEST_CASE("Benchmark encode with validation", "[benchmark]")
 // Benchmark: CRC computation
 // ===========================================================================
 
+static std::uint8_t crc8Bitwise(std::span<const std::uint8_t> data)
+{
+    std::uint8_t crc = 0;
+    for (auto byte : data)
+    {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = static_cast<std::uint8_t>((crc << 1) ^ ((crc & 0x80) ? 0x07 : 0));
+    }
+    return crc;
+}
+
+static std::uint16_t crc16Bitwise(std::span<const std::uint8_t> data)
+{
+    std::uint16_t crc = 0xFFFF;
+    for (auto byte : data)
+    {
+        crc ^= static_cast<std::uint16_t>(byte) << 8;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = static_cast<std::uint16_t>((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0));
+    }
+    return crc;
+}
+
+static std::uint32_t crc32Bitwise(std::span<const std::uint8_t> data)
+{
+    std::uint32_t crc = 0xFFFFFFFF;
+    for (auto byte : data)
+    {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
+    }
+    return ~crc;
+}
+
 TEST_CASE("Benchmark CRC-8 computation", "[benchmark]")
 {
     std::array<uint8_t, 8> data = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
 
+    BENCHMARK("CRC-8 bitwise over 8 bytes")
+    {
+        return crc8Bitwise(data);
+    };
     BENCHMARK("CRC-8 over 8 bytes")
     {
         return MessageParser::computeCrc8(std::span<const uint8_t>(data));
@@ -165,6 +205,10 @@ TEST_CASE("Benchmark CRC-16 computation", "[benchmark]")
 {
     std::array<uint8_t, 8> data = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
 
+    BENCHMARK("CRC-16 bitwise over 8 bytes")
+    {
+        return crc16Bitwise(data);
+    };
     BENCHMARK("CRC-16 over 8 bytes")
     {
         return MessageParser::computeCrc16(std::span<const uint8_t>(data));
@@ -175,6 +219,10 @@ TEST_CASE("Benchmark CRC-32 computation", "[benchmark]")
 {
     std::array<uint8_t, 8> data = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
 
+    BENCHMARK("CRC-32 bitwise over 8 bytes")
+    {
+        return crc32Bitwise(data);
+    };
     BENCHMARK("CRC-32 over 8 bytes")
     {
         return MessageParser::computeCrc32(std::span<const uint8_t>(data));
@@ -189,6 +237,10 @@ TEST_CASE("Benchmark CRC-32 over 64 bytes", "[benchmark]")
         data[i] = static_cast<uint8_t>(i);
     }
 
+    BENCHMARK("CRC-32 bitwise over 64 bytes")
+    {
+        return crc32Bitwise(data);
+    };
     BENCHMARK("CRC-32 over 64 bytes")
     {
         return MessageParser::computeCrc32(std::span<const uint8_t>(data));
