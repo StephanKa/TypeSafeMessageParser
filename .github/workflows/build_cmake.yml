@@ -57,7 +57,7 @@ jobs:
           ~/.ccache
         key: ${{ runner.os }}-${{ matrix.cxx }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('conanfile.py') }}
 
-    - uses: astral-sh/setup-uv@v10
+    - uses: astral-sh/setup-uv@v10.4.2
 
     - name: Install Conan
       shell: bash
@@ -113,7 +113,7 @@ jobs:
           ~/.ccache
         key: ${{ runner.os }}-${{ matrix.cxx }}-${{ matrix.compiler.preset }}-${{ matrix.buildtype }}-${{ hashFiles('conanfile.py') }}
 
-    - uses: astral-sh/setup-uv@v10
+    - uses: astral-sh/setup-uv@v10.4.2
 
     - name: Install Conan
       shell: bash
@@ -155,7 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install Conan
         run: |
@@ -192,7 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install toolchain and Conan
         run: |

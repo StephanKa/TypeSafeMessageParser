@@ -22,7 +22,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Build Sphinx HTML
         run: uv run --python 3.12 --with-requirements docs/requirements.txt python -m sphinx -M html docs docs/_build
