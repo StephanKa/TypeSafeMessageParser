@@ -298,12 +298,16 @@ The output looks like this:
     "unixlike-clang-20-release"   - Clang 20 Release
     "unixlike-clang-21-debug"     - Clang 21 Debug
     "unixlike-clang-21-release"   - Clang 21 Release
+    "unixlike-clang-22-debug"     - Clang 22 Debug
+    "unixlike-clang-22-release"   - Clang 22 Release
+    "unixlike-clang-23-debug"     - Clang 23 Debug
+    "unixlike-clang-23-release"   - Clang 23 Release
     "windows-2022-msvc-debug"     - Visual Studio 17 2022 Debug
     "windows-2022-msvc-release"   - Visual Studio 17 2022 Release
 
 Choose a configuration which is suitable and use following command for example.
 
-    cmake --preset unixlike-clang-20-debug
+    cmake --preset unixlike-clang-23-debug
 
 ### Build
 
@@ -314,7 +318,7 @@ project (all targets):
 
 For example:
 
-    cmake --build --preset build-unixlike-clang-20-debug
+    cmake --build --preset build-unixlike-clang-23-debug
 
 ### Test
 
@@ -324,7 +328,7 @@ Run all tests using a test preset and ctest:
 
 For example:
 
-    ctest --preset test-unixlike-clang-20-debug
+    ctest --preset test-unixlike-clang-23-debug
 
 ## Compiler Warnings
 
