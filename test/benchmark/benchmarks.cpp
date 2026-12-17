@@ -11,7 +11,7 @@
 TEST_CASE("Benchmark single uint8_t field parsing", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint8_t, FieldRanges::MinMaxRange{ .min = uint8_t{ 0 }, .max = uint8_t{ 255 } }>{};
-    std::array<uint8_t, 1> msg = { 0x42 };
+    constexpr std::array<uint8_t, 1> msg = { 0x42 };
 
     BENCHMARK("parse uint8_t field")
     {
@@ -22,7 +22,7 @@ TEST_CASE("Benchmark single uint8_t field parsing", "[benchmark]")
 TEST_CASE("Benchmark single uint16_t big-endian parsing", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint16_t, FieldRanges::MinMaxRange{ .min = uint16_t{ 0 }, .max = uint16_t{ 65535 } }>{};
-    std::array<uint8_t, 2> msg = { 0x12, 0x34 };
+    constexpr std::array<uint8_t, 2> msg = { 0x12, 0x34 };
 
     BENCHMARK("parse uint16_t BE field")
     {
@@ -33,7 +33,7 @@ TEST_CASE("Benchmark single uint16_t big-endian parsing", "[benchmark]")
 TEST_CASE("Benchmark single uint16_t little-endian parsing", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint16_t, FieldRanges::MinMaxRange{ .min = uint16_t{ 0 }, .max = uint16_t{ 65535 } }, ByteOrder::LittleEndian>{};
-    std::array<uint8_t, 2> msg = { 0x34, 0x12 };
+    constexpr std::array<uint8_t, 2> msg = { 0x34, 0x12 };
 
     BENCHMARK("parse uint16_t LE field")
     {
@@ -44,7 +44,7 @@ TEST_CASE("Benchmark single uint16_t little-endian parsing", "[benchmark]")
 TEST_CASE("Benchmark uint32_t field parsing", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint32_t>{};
-    std::array<uint8_t, 4> msg = { 0xDE, 0xAD, 0xBE, 0xEF };
+    constexpr std::array<uint8_t, 4> msg = { 0xDE, 0xAD, 0xBE, 0xEF };
 
     BENCHMARK("parse uint32_t field")
     {
@@ -69,7 +69,7 @@ TEST_CASE("Benchmark multi-field message parsing", "[benchmark]")
     static constexpr auto f3 = FieldConfiguration<3, uint8_t, FieldRanges::MinMaxRange{ .min = uint8_t{ 0 }, .max = uint8_t{ 255 } }>{};
     static constexpr auto f4 = FieldConfiguration<4, uint32_t>{};
 
-    std::array<uint8_t, 8> msg = { 0x01, 0x01, 0xF4, 0x42, 0x00, 0x00, 0x10, 0x00 };
+    constexpr std::array<uint8_t, 8> msg = { 0x01, 0x01, 0xF4, 0x42, 0x00, 0x00, 0x10, 0x00 };
 
     BENCHMARK("convertAll 4 fields")
     {
@@ -89,7 +89,7 @@ TEST_CASE("Benchmark multi-field message parsing", "[benchmark]")
 TEST_CASE("Benchmark MinMaxRange validation", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint8_t, FieldRanges::MinMaxRange{ .min = uint8_t{ 10 }, .max = uint8_t{ 200 } }>{};
-    std::array<uint8_t, 1> msg = { 100 };
+    constexpr std::array<uint8_t, 1> msg = { 100 };
 
     BENCHMARK("MinMaxRange check")
     {
@@ -100,7 +100,7 @@ TEST_CASE("Benchmark MinMaxRange validation", "[benchmark]")
 TEST_CASE("Benchmark SpecificRange validation", "[benchmark]")
 {
     static constexpr auto field = FieldConfiguration<0, uint8_t, FieldRanges::SpecificRange{ uint8_t{ 10 }, uint8_t{ 20 }, uint8_t{ 30 }, uint8_t{ 40 }, uint8_t{ 50 } }>{};
-    std::array<uint8_t, 1> msg = { 30 };
+    constexpr std::array<uint8_t, 1> msg = { 30 };
 
     BENCHMARK("SpecificRange check (5 values)")
     {
@@ -112,7 +112,7 @@ TEST_CASE("Benchmark CustomRange validation", "[benchmark]")
 {
     constexpr auto isEven = [](auto val) constexpr { return val % 2 == 0; };
     static constexpr auto field = FieldConfiguration<0, uint8_t, FieldRanges::CustomRange<uint8_t, decltype(isEven)>{ isEven }>{};
-    std::array<uint8_t, 1> msg = { 42 };
+    constexpr std::array<uint8_t, 1> msg = { 42 };
 
     BENCHMARK("CustomRange predicate check")
     {
@@ -265,7 +265,7 @@ TEST_CASE("Benchmark bit-field parsing", "[benchmark]")
 
 TEST_CASE("Benchmark float field parsing", "[benchmark]")
 {
-    std::array<uint8_t, 4> msg = { 0x40, 0x48, 0xF5, 0xC3 };// 3.14f
+    constexpr std::array<uint8_t, 4> msg = { 0x40, 0x48, 0xF5, 0xC3 };// 3.14f
 
     BENCHMARK("getFloatField BE")
     {
