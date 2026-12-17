@@ -4,7 +4,7 @@ A **header-only, compile-time type-safe message parser library for C++23**. It p
 
 ## Features
 
-- **Header-only** — just include `MessageParser.h`, no compilation required
+- **Header-only** — include the umbrella `MessageParser.h` or focused headers such as `Codec.h` and `Frame.h`
 - **Compile-time parsing** — all parsing and validation can be performed via `constexpr`/`consteval`, catching errors at build time instead of runtime
 - **Type-safe field mapping** — fields are declared with an explicit type (`uint8_t`, `uint16_t`, `enum`, …) and a byte index; the parser reads and casts accordingly
 - **Compile-time factory helpers** — `makeField()` and `makeBitField()` reduce boilerplate when declaring field configurations
@@ -26,13 +26,15 @@ A **header-only, compile-time type-safe message parser library for C++23**. It p
 - **Named fields** — `NamedFieldConfiguration` attaches a `string_view` name for debug printing and logging
 - **Reflection / field iteration** — `forEachField()`, `forEachFieldIndexed()`, `fieldCount()` for iterating over field definitions
 - **`std::span` support** — all parsing functions accept `std::span<const uint8_t>` in addition to `std::array`
-- **`std::format` integration** — `ParseError` has a `std::formatter` specialization for use with `std::format`
+- **`std::format` integration** — `ParseError` and `ParseFailure` have `std::formatter` specializations for `std::format`
+- **Detailed diagnostics** — `ParseFailure` carries the first failing field index/name or frame byte offset, while existing APIs retain their original error types
 - **`operator<<` overload** — stream `ParseError` to any `std::ostream`
 - **Static size checks** — `parseMessage()` `static_assert`s at compile time that the sum of all field sizes equals the actual array size, preventing buffer over/under-reads
 - **Rich error information** — `ParseError` distinguishes `ValueNotExist`, `BelowRange`, `AboveRange`, `InvalidSize`, `ChecksumMismatch`, and `CustomValidationFailed`
 - **Batch operations** — `convertAll()` parses all fields at once returning a tuple; `validateMessage()` checks all fields in one call
 - **`to_string` for errors** — `FieldRanges::to_string(ParseError)` provides human-readable error descriptions
-- **Single-header packaging** — CMake target `single_header` produces a single amalgamated header for easy distribution
+- **CMake package** — install/export target `TypeSafeMessageParser::TypeSafeMessageParser`, with Conan and vcpkg overlay-port support
+- **Single-header packaging** — CMake target `single_header` produces a self-contained amalgamated header for easy distribution
 - **Benchmark suite** — Catch2 benchmarks comparing parsing overhead across all operations
 - **C++23 utilities** — uses `std::to_underlying`, `consteval`, concepts, `std::expected`, and `std::bit_cast`
 
@@ -142,6 +144,7 @@ forEachField([](const auto &f) { /* process each field */ },
 | `ByteOrder::BigEndian` / `ByteOrder::LittleEndian` | Byte order for multi-byte fields (default: BigEndian) |
 | `ParseError` | Enum: `ValueNotExist`, `BelowRange`, `AboveRange`, `InvalidSize`, `ChecksumMismatch`, `CustomValidationFailed` |
 | `to_string(ParseError)` | Returns a `std::string_view` description of the error |
+| `ParseFailure` | Detailed error with a field index/name or frame byte offset |
 | `convertByteType(msg, field)` | Reads the field from `msg`, validates its range, returns `std::expected<T, ParseError>` |
 | `convertBitField(msg, field)` | Reads a bit-field from `msg` with range validation |
 | `getField<Field>(msg)` | Reads a single byte and casts it to the field's type (no range check) |
@@ -151,6 +154,8 @@ forEachField([](const auto &f) { /* process each field */ },
 | `getSize<Fields...>()` | Returns the total byte size of all given fields at compile time |
 | `convertAll(msg, fields...)` | Parses all fields, returns `std::tuple` of `std::expected` results |
 | `validateMessage(msg, fields...)` | Returns `true` if all fields pass range validation |
+| `convertAllDetailed(msg, fields...)` | Parses fields and returns the first failure with field index and optional name |
+| `validateMessageDetailed(msg, fields...)` | Returns `std::expected<void, ParseFailure>` with the first failing field |
 | `MessageSchema::convertAll(msg)` | Schema-level wrapper around `convertAll(msg, fields...)` |
 | `MessageSchema::validate(msg)` | Schema-level wrapper around `validateMessage(msg, fields...)` |
 | `MessageSchema::parse(msg)` | Schema-level wrapper around `parseMessage(msg, fields...)` |
@@ -194,6 +199,7 @@ forEachField([](const auto &f) { /* process each field */ },
 | `FrameDefinition<Header, Trailer, MaxPayload, HasCrc>` | Define a frame format |
 | `buildFrame<Frame>(payload)` | Construct a framed message from payload bytes |
 | `parseFrame<Frame>(data)` | Validate frame and extract payload `std::span` |
+| `parseFrameDetailed<Frame>(data)` | As above, returning frame byte offsets in `ParseFailure` |
 
 ### Message ID Dispatch
 
@@ -215,12 +221,9 @@ forEachField([](const auto &f) { /* process each field */ },
 
 ## Requirements
 
-- **C++23** compiler:
-  - GCC 14 / 15
-  - Clang 18 / 19 / 20 / 21
-  - MSVC 2019 / 2022
+- **C++23** compiler: GCC 14/15, Clang 18/19, or MSVC 2022 are exercised in CI; CMake presets also include Clang 20/21 and MSVC 2019
 - **CMake** ≥ 3.21
-- **Conan 2** (for dependency management)
+- **Conan 2** is used by the repository's developer build; consuming the installed CMake package does not require Conan
 
 ## Build Instructions
 
@@ -370,12 +373,39 @@ cmake --build --preset <PRESET_NAME> --target single_header
 
 This produces `single_include/MessageParser.h` — a single file you can drop into any project.
 
+## CMake Package and Package Managers
+
+Install the header-only target and CMake package configuration:
+
+```bash
+cmake -S . -B build-package -DBUILD_EXAMPLE=OFF -DENABLE_TESTING=OFF -DENABLE_CONAN_PROVIDER=OFF
+cmake --build build-package
+cmake --install build-package --prefix <install-prefix>
+```
+
+Then consume it with:
+
+```cmake
+find_package(TypeSafeMessageParser CONFIG REQUIRED)
+target_link_libraries(my_target PRIVATE TypeSafeMessageParser::TypeSafeMessageParser)
+```
+
+The Conan recipe installs the same CMake target. For vcpkg, use the repository's
+overlay port:
+
+```bash
+vcpkg install typesafemessageparser --overlay-ports=<path-to-repository>/ports
+```
+
+The library headers are dependency-free. The CMake package installs the modular
+headers; `MessageParser.h` remains the umbrella include.
+
 ## Documentation
 
 Full Sphinx documentation with diagrams is available under `docs/`. To build:
 
 ```bash
-pip install -r requirements.txt
+uv pip install --system -r docs/requirements.txt
 cmake --build --preset <PRESET_NAME> --target sphinx-docs
 ```
 

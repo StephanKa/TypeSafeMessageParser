@@ -19,6 +19,16 @@ The library follows these core principles:
 High-Level Architecture
 -----------------------
 
+The public API is split into focused headers, while ``MessageParser.h`` remains
+the compatibility umbrella:
+
+- ``Ranges.h`` defines range validators, ``ParseError``, and ``ParseFailure``.
+- ``Fields.h`` defines field configurations, concepts, and field factories.
+- ``Codec.h`` contains parsing, schema, and detailed field-validation operations.
+- ``Serialization.h`` contains encoding and cross-field validation.
+- ``Crc.h`` and ``Frame.h`` contain integrity and framing helpers.
+- ``Registry.h`` contains message dispatch and field iteration.
+
 .. mermaid::
 
    graph TB
@@ -130,6 +140,13 @@ Component Overview
            CustomValidationFailed
        }
 
+       class ParseFailure {
+           +ParseError code
+           +size_t fieldIndex
+           +string_view fieldName
+           +size_t byteOffset
+       }
+
        class ByteOrder {
            <<enumeration>>
            BigEndian
@@ -188,7 +205,8 @@ Component Overview
        NamedFieldConfiguration --|> FieldConfiguration : extends
        MessageParser --> FieldConfiguration : operates on
        MessageParser --> BitFieldConfiguration : operates on
-       MessageParser --> ParseError : returns
+       MessageParser --> ParseError : legacy APIs
+       MessageParser --> ParseFailure : detailed APIs
        MessageParser --> FrameDefinition : uses
        MessageParser --> MessageRegistry : contains
        MessageRegistry --> MessageEntry : contains
@@ -361,7 +379,7 @@ Template Parameter Flow
 Concept Constraints
 -------------------
 
-The library uses C++20/23 concepts to constrain template parameters:
+The library uses C++23 concepts to constrain template parameters:
 
 - ``IsSpecificRange`` — matches types with a ``possibleValues`` member
 - ``IsMinMaxRange`` — matches types with ``min`` and ``max`` members

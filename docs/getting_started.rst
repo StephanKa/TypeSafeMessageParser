@@ -5,11 +5,11 @@ Requirements
 ------------
 
 - **C++23** compiler:
-  - GCC 14 or 15
-  - Clang 18, 19, 20, or 21
-  - MSVC 2019 or 2022
+  - CI-tested: GCC 14/15, Clang 18/19, and MSVC 2022
+  - Additional presets: Clang 20/21 and MSVC 2019
 - **CMake** ≥ 3.21
-- **Conan 2** (for dependency management)
+- **Conan 2** is used for building the repository itself; consuming the installed
+  header-only package does not require Conan.
 
 Installation
 ------------
@@ -28,9 +28,11 @@ Generate or download the single-header version and drop it into your project:
 This produces ``single_include/MessageParser.h`` — a self-contained file with no
 external dependencies beyond the C++23 standard library.
 
-**Option 2: Copy the header directly**
+**Option 2: Copy the modular headers**
 
-Copy ``src/include/MessageParser.h`` into your project's include path.
+Copy all headers in ``src/include/`` into your project's include path. The
+``MessageParser.h`` umbrella includes all modules; individual headers such as
+``Codec.h``, ``Crc.h``, ``Frame.h``, and ``Registry.h`` can also be included directly.
 
 **Option 3: CMake FetchContent**
 
@@ -39,12 +41,36 @@ Copy ``src/include/MessageParser.h`` into your project's include path.
    include(FetchContent)
    FetchContent_Declare(
        TypeSafeMessageParser
-       GIT_REPOSITORY https://github.com/youruser/TypeSafeMessageParser.git
+       GIT_REPOSITORY https://github.com/StephanKa/TypeSafeMessageParser.git
        GIT_TAG main
    )
+   set(ENABLE_CONAN_PROVIDER OFF CACHE BOOL "" FORCE)
+   set(BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
+   set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
    FetchContent_MakeAvailable(TypeSafeMessageParser)
 
-   target_link_libraries(your_target PRIVATE TypeSafeMessageParser)
+   target_link_libraries(your_target PRIVATE TypeSafeMessageParser::TypeSafeMessageParser)
+
+**Option 4: Install and find_package**
+
+.. code-block:: bash
+
+   cmake -S . -B build-package -DBUILD_EXAMPLE=OFF -DENABLE_TESTING=OFF -DENABLE_CONAN_PROVIDER=OFF
+   cmake --build build-package
+   cmake --install build-package --prefix /path/to/install
+
+Then use the exported target from a consumer project:
+
+.. code-block:: cmake
+
+   find_package(TypeSafeMessageParser CONFIG REQUIRED)
+   target_link_libraries(your_target PRIVATE TypeSafeMessageParser::TypeSafeMessageParser)
+
+The project also provides a vcpkg overlay port under ``ports/typesafemessageparser``:
+
+.. code-block:: bash
+
+   vcpkg install typesafemessageparser --overlay-ports=/path/to/TypeSafeMessageParser/ports
 
 Building from Source
 --------------------

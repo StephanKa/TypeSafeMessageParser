@@ -21,6 +21,29 @@ ParseError
        CustomValidationFailed   // Custom predicate returned false
    };
 
+ParseFailure
+^^^^^^^^^^^^
+
+.. code-block:: cpp
+
+   struct ParseFailure {
+       ParseError code;
+       std::size_t fieldIndex;       // ParseFailure::noField when not field-based
+       std::string_view fieldName;   // Empty if the field is unnamed
+       std::size_t byteOffset;       // ParseFailure::noField when not frame-based
+   };
+
+Detailed parsing APIs return a ``ParseFailure`` identifying the first invalid field
+or the byte offset of a framing error. Existing APIs retain their original result
+types for source compatibility.
+
+.. code-block:: cpp
+
+   auto fields = MessageParser::convertAllDetailed(message, idField, temperatureField);
+   if (!fields) {
+       std::println("{}", fields.error()); // BelowRange at field 1 (temperature)
+   }
+
 to_string
 ^^^^^^^^^
 
@@ -456,6 +479,27 @@ validateMessage(msg, fields...)
 
 Checks whether all fields in the message have valid values (pass range validation).
 
+convertAllDetailed(msg, fields...)
+""""""""""""""""""""""""""""""""""
+
+.. code-block:: cpp
+
+   template<typename T, std::size_t size, typename... Fields>
+   constexpr auto convertAllDetailed(const std::array<T, size>& msg, const Fields&... fields);
+
+   template<typename... Fields>
+   constexpr auto convertAllDetailed(std::span<const std::uint8_t> msg, const Fields&... fields);
+
+Parses fields in order and returns ``std::expected<std::tuple<...>, ParseFailure>``.
+The first failure includes the zero-based field position and a field name when the
+configuration is a ``NamedFieldConfiguration``. Short spans return ``InvalidSize``.
+
+validateMessageDetailed(msg, fields...)
+"""""""""""""""""""""""""""""""""""""""
+
+Returns ``std::expected<void, ParseFailure>`` with the first failing field's
+context. The existing ``validateMessage`` overloads continue returning ``bool``.
+
 Conditional Parsing
 ^^^^^^^^^^^^^^^^^^^
 
@@ -679,6 +723,13 @@ parseFrame<Frame>(data)
 
 Validates the frame structure (header, length, trailer, optional CRC) and returns
 a span over the payload bytes.
+
+parseFrameDetailed<Frame>(data)
+"""""""""""""""""""""""""""""""
+
+Returns the same payload span with ``ParseFailure`` on errors. The failure records
+the relevant frame byte offset. ``parseFrame`` remains available with its original
+``ParseError`` return type.
 
 **Errors:**
 

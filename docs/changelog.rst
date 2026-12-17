@@ -7,6 +7,14 @@ v0.2.0 (Unreleased)
 Added
 ^^^^^
 
+**Core API and diagnostics:**
+
+- Split the public implementation into focused headers while retaining ``MessageParser.h`` as the umbrella include.
+- Added install/export support for ``TypeSafeMessageParser::TypeSafeMessageParser``, plus Conan and vcpkg overlay-port packaging.
+- Added ``ParseFailure`` and detailed field/frame parsing APIs without changing existing result types.
+- Added ``[[nodiscard]]`` annotations, field/frame bounds checks, and clearer compile-time diagnostics.
+- Added libFuzzer targets and CI coverage for ASan/UBSan, GCC 15, MSVC 2022, and a 32-bit no-exceptions/no-RTTI build.
+
 **Parsing & Encoding:**
 
 - **Message serialization** — ``encodeField()``, ``encodeFieldChecked()``, ``encodeFloatField()``, ``encodeDoubleField()`` write typed values back into byte arrays
