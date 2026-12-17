@@ -18,13 +18,33 @@ BANNER = """\
 // ==========================================================================
 """
 
+LOCAL_INCLUDE = re.compile(r'^\s*#include "([^"]+)"\s*$')
+
+
+def expand_header(input_path: Path, included: set[Path]) -> str:
+    resolved_path = input_path.resolve()
+    if resolved_path in included:
+        return ""
+    included.add(resolved_path)
+
+    expanded_lines = []
+    for line in resolved_path.read_text(encoding="utf-8").splitlines():
+        if line.strip() == "#pragma once":
+            continue
+        match = LOCAL_INCLUDE.match(line)
+        if match:
+            local_header = resolved_path.parent / match.group(1)
+            if not local_header.is_file():
+                raise FileNotFoundError(f"Local header not found: {local_header}")
+            expanded_lines.append(expand_header(local_header, included))
+        else:
+            expanded_lines.append(line)
+    return "\n".join(expanded_lines)
+
 
 def amalgamate(input_path: Path, output_path: Path) -> None:
-    content = input_path.read_text(encoding="utf-8")
-
-    # The header is already self-contained with #pragma once,
-    # so we just wrap it with the banner
-    output = BANNER + "\n" + content + "\n"
+    content = expand_header(input_path, set())
+    output = BANNER + "\n#pragma once\n\n" + content + "\n"
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(output, encoding="utf-8")

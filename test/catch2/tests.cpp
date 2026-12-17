@@ -559,6 +559,20 @@ TEST_CASE("makeField creates field configuration equivalent to manual declaratio
     STATIC_REQUIRE(*parsed == uint16_t{ 0x1234 });
 }
 
+TEST_CASE("makeField and makeBitField defaults respect signed field ranges")
+{
+    static constexpr auto signedField = MessageParser::makeField<0, std::int8_t>();
+    constexpr std::array<std::uint8_t, 1> signedData = { 0xFF };
+    constexpr auto signedResult = MessageParser::convertByteType(signedData, signedField);
+    STATIC_REQUIRE(signedResult.has_value());
+    STATIC_REQUIRE(*signedResult == -1);
+
+    static constexpr auto signedBits = MessageParser::makeBitField<0, 0, 8, std::int8_t>();
+    constexpr auto bitResult = MessageParser::convertBitField(signedData, signedBits);
+    STATIC_REQUIRE(bitResult.has_value());
+    STATIC_REQUIRE(*bitResult == -1);
+}
+
 TEST_CASE("makeBitField creates bit-field configuration")
 {
     static constexpr auto field = MessageParser::makeBitField<0, 4, 4, uint8_t>();
@@ -1216,6 +1230,53 @@ TEST_CASE("Parse frame fails with insufficient size")
     auto result = MessageParser::parseFrame<Frame>(std::span<const uint8_t>(data));
     REQUIRE_FALSE(result.has_value());
     REQUIRE(result.error() == FieldRanges::ParseError::InvalidSize);
+}
+
+TEST_CASE("Detailed field parsing reports the failing field and name")
+{
+    static constexpr auto id = FieldConfiguration<0, std::uint8_t>{};
+    static constexpr auto temperature =
+      NamedFieldConfiguration<1, std::uint8_t, FieldRanges::MinMaxRange{ .min = std::uint8_t{ 10 }, .max = std::uint8_t{ 20 } }>{ .name = "temperature" };
+    constexpr std::array<std::uint8_t, 2> data = { 0x01, 0x05 };
+
+    constexpr auto result = MessageParser::convertAllDetailed(data, id, temperature);
+    STATIC_REQUIRE_FALSE(result.has_value());
+    STATIC_REQUIRE(result.error().code == FieldRanges::ParseError::BelowRange);
+    STATIC_REQUIRE(result.error().fieldIndex == 1);
+    STATIC_REQUIRE(result.error().fieldName == "temperature");
+
+    constexpr auto validation = MessageParser::validateMessageDetailed(data, id, temperature);
+    STATIC_REQUIRE_FALSE(validation.has_value());
+    STATIC_REQUIRE(validation.error().fieldIndex == 1);
+}
+
+TEST_CASE("Detailed span parsing reports short messages without reading out of bounds")
+{
+    static constexpr auto field = NamedFieldConfiguration<2, std::uint16_t>{ .name = "counter" };
+    constexpr std::array<std::uint8_t, 2> data = { 0x01, 0x02 };
+    const auto result = MessageParser::convertAllDetailed(std::span<const std::uint8_t>{ data }, field);
+
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error().code == FieldRanges::ParseError::InvalidSize);
+    REQUIRE(result.error().fieldIndex == 0);
+    REQUIRE(result.error().fieldName == "counter");
+    REQUIRE(MessageParser::convertByteType(std::span<const std::uint8_t>{ data }, field).error() == FieldRanges::ParseError::InvalidSize);
+}
+
+TEST_CASE("Detailed frame parsing reports byte offsets and preserves the legacy error API")
+{
+    using Frame = MessageParser::FrameDefinition<0xAA, 0x55, 8, false>;
+    constexpr std::array<std::uint8_t, 5> data = { 0xAA, 0x02, 0x01, 0x02, 0x00 };
+
+    constexpr auto detailed = MessageParser::parseFrameDetailed<Frame>(data);
+    STATIC_REQUIRE_FALSE(detailed.has_value());
+    STATIC_REQUIRE(detailed.error().code == FieldRanges::ParseError::ValueNotExist);
+    STATIC_REQUIRE(detailed.error().byteOffset == 4);
+
+    constexpr auto legacy = MessageParser::parseFrame<Frame>(data);
+    STATIC_REQUIRE_FALSE(legacy.has_value());
+    STATIC_REQUIRE(legacy.error() == FieldRanges::ParseError::ValueNotExist);
+    REQUIRE(std::format("{}", detailed.error()) == "ValueNotExist at byte 4");
 }
 
 // ===========================================================================
