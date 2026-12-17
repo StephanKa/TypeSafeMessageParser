@@ -1,0 +1,10 @@
+IF(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
+    MESSAGE(FATAL_ERROR "ENABLE_FUZZING requires a Clang compiler with libFuzzer support.")
+ENDIF()
+
+FOREACH(fuzzer IN ITEMS parse_frame convert_all)
+    ADD_EXECUTABLE(fuzz_${fuzzer} ${fuzzer}_fuzz.cpp)
+    TARGET_LINK_LIBRARIES(fuzz_${fuzzer} PRIVATE TypeSafeMessageParser::TypeSafeMessageParser)
+    TARGET_COMPILE_OPTIONS(fuzz_${fuzzer} PRIVATE -fsanitize=fuzzer-no-link,address,undefined)
+    TARGET_LINK_OPTIONS(fuzz_${fuzzer} PRIVATE -fsanitize=fuzzer,address,undefined)
+ENDFOREACH()
