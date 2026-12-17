@@ -15,6 +15,54 @@
 
 namespace MessageParser
 {
+    namespace detail
+    {
+        template<typename UInt, ByteOrder Order, typename Message>
+        [[nodiscard]] constexpr UInt readUnsigned(const Message &msg, std::size_t index)
+        {
+            const auto element = [&msg](std::size_t position) -> decltype(auto) {
+                if constexpr (requires { msg.at(position); })
+                    return msg.at(position);
+                else
+                    return msg[position];
+            };
+            using Element = std::remove_cvref_t<decltype(element(index))>;
+            if constexpr (!std::is_same_v<Element, std::uint8_t>)
+            {
+                UInt value{};
+                for (std::size_t i = 0; i < sizeof(UInt); ++i)
+                {
+                    const auto shift = Order == ByteOrder::BigEndian ? (sizeof(UInt) - 1 - i) * 8 : i * 8;
+                    value |= static_cast<UInt>(static_cast<UInt>(element(index + i)) << shift);
+                }
+                return value;
+            }
+
+            std::array<std::uint8_t, sizeof(UInt)> bytes{};
+            for (std::size_t i = 0; i < bytes.size(); ++i)
+                bytes[i] = static_cast<std::uint8_t>(element(index + i));
+
+            if constexpr (std::endian::native == std::endian::little || std::endian::native == std::endian::big)
+            {
+                auto value = std::bit_cast<UInt>(bytes);
+                if constexpr ((Order == ByteOrder::BigEndian && std::endian::native == std::endian::little)
+                              || (Order == ByteOrder::LittleEndian && std::endian::native == std::endian::big))
+                    value = std::byteswap(value);
+                return value;
+            }
+            else
+            {
+                UInt value = 0;
+                for (std::size_t i = 0; i < bytes.size(); ++i)
+                {
+                    const auto byte = Order == ByteOrder::BigEndian ? bytes[i] : bytes[bytes.size() - 1 - i];
+                    value = static_cast<UInt>((value << 8) | byte);
+                }
+                return value;
+            }
+        }
+    }// namespace detail
+
     // ========================================================================
     // Core parsing functions
     // ========================================================================
@@ -68,6 +116,7 @@ namespace MessageParser
     }
 
     template<typename Field>
+        requires(FieldConfig<Field> || IsBitFieldConfiguration<Field>)
     [[nodiscard]] constexpr std::expected<decltype(Field::type), FieldRanges::ParseError> RangeChecker(const auto &value)
     {
         using RangeType = decltype(Field::range);
@@ -139,7 +188,7 @@ namespace MessageParser
         }
     }
 
-    template<typename Field>
+    template<FieldConfig Field>
     [[nodiscard]] constexpr auto convertByteType(const auto &msg, [[maybe_unused]] const Field &field)
     {
         if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
@@ -156,31 +205,27 @@ namespace MessageParser
         }
         else
         {
-            auto tempValue = getType(field);
-            using ReturnType = decltype(tempValue);
-
-            if constexpr (Field::byteOrder == ByteOrder::BigEndian)
+            using RawType = std::make_unsigned_t<decltype(getType(field))>;
+            if constexpr (Field::byteLength == sizeof(RawType))
             {
-                for (std::size_t i = 1; i <= Field::byteLength; ++i)
-                {
-                    constexpr std::size_t BITS_PER_BYTE{ 8 };
-                    tempValue |= static_cast<ReturnType>(static_cast<ReturnType>(msg.at(Field::byteIndex + Field::byteLength - i)) << ((i - 1) * BITS_PER_BYTE));
-                }
+                const auto value = detail::readUnsigned<RawType, Field::byteOrder>(msg, Field::byteIndex);
+                return RangeChecker<Field>(static_cast<Type>(value));
             }
-            else// LittleEndian
+            else
             {
+                RawType value{};
                 for (std::size_t i = 0; i < Field::byteLength; ++i)
                 {
-                    constexpr std::size_t BITS_PER_BYTE{ 8 };
-                    tempValue |= static_cast<ReturnType>(static_cast<ReturnType>(msg.at(Field::byteIndex + i)) << (i * BITS_PER_BYTE));
+                    const auto shift = Field::byteOrder == ByteOrder::BigEndian ? (Field::byteLength - 1 - i) * 8 : i * 8;
+                    value |= static_cast<RawType>(static_cast<RawType>(msg.at(Field::byteIndex + i)) << shift);
                 }
+                return RangeChecker<Field>(static_cast<Type>(value));
             }
-            return RangeChecker<Field>(static_cast<Type>(tempValue));
         }
     }
 
     /// Overload for std::span-based messages
-    template<typename Field>
+    template<FieldConfig Field>
     [[nodiscard]] constexpr auto convertByteType(std::span<const std::uint8_t> msg, [[maybe_unused]] const Field &field)
     {
         if (Field::byteIndex > msg.size() || Field::byteLength > msg.size() - Field::byteIndex)
@@ -195,26 +240,22 @@ namespace MessageParser
         }
         else
         {
-            auto tempValue = getType(field);
-            using ReturnType = decltype(tempValue);
-
-            if constexpr (Field::byteOrder == ByteOrder::BigEndian)
+            using RawType = std::make_unsigned_t<decltype(getType(field))>;
+            if constexpr (Field::byteLength == sizeof(RawType))
             {
-                for (std::size_t i = 1; i <= Field::byteLength; ++i)
-                {
-                    constexpr std::size_t BITS_PER_BYTE{ 8 };
-                    tempValue |= static_cast<ReturnType>(static_cast<ReturnType>(msg[Field::byteIndex + Field::byteLength - i]) << ((i - 1) * BITS_PER_BYTE));
-                }
+                const auto value = detail::readUnsigned<RawType, Field::byteOrder>(msg, Field::byteIndex);
+                return RangeChecker<Field>(static_cast<Type>(value));
             }
             else
             {
+                RawType value{};
                 for (std::size_t i = 0; i < Field::byteLength; ++i)
                 {
-                    constexpr std::size_t BITS_PER_BYTE{ 8 };
-                    tempValue |= static_cast<ReturnType>(static_cast<ReturnType>(msg[Field::byteIndex + i]) << (i * BITS_PER_BYTE));
+                    const auto shift = Field::byteOrder == ByteOrder::BigEndian ? (Field::byteLength - 1 - i) * 8 : i * 8;
+                    value |= static_cast<RawType>(static_cast<RawType>(msg[Field::byteIndex + i]) << shift);
                 }
+                return RangeChecker<Field>(static_cast<Type>(value));
             }
-            return RangeChecker<Field>(static_cast<Type>(tempValue));
         }
     }
 
@@ -269,21 +310,7 @@ namespace MessageParser
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(index <= messageSize && 4 <= messageSize - index, "Float field exceeds the message bounds; check its index.");
         }
-        std::uint32_t raw = 0;
-        if constexpr (Order == ByteOrder::BigEndian)
-        {
-            for (std::size_t i = 0; i < 4; ++i)
-            {
-                raw |= (static_cast<std::uint32_t>(msg.at(index + i)) << ((3 - i) * 8));
-            }
-        }
-        else
-        {
-            for (std::size_t i = 0; i < 4; ++i)
-            {
-                raw |= (static_cast<std::uint32_t>(msg.at(index + i)) << (i * 8));
-            }
-        }
+        const auto raw = detail::readUnsigned<std::uint32_t, Order>(msg, index);
         return std::bit_cast<float>(raw);
     }
 
@@ -295,21 +322,7 @@ namespace MessageParser
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(index <= messageSize && 8 <= messageSize - index, "Double field exceeds the message bounds; check its index.");
         }
-        std::uint64_t raw = 0;
-        if constexpr (Order == ByteOrder::BigEndian)
-        {
-            for (std::size_t i = 0; i < 8; ++i)
-            {
-                raw |= (static_cast<std::uint64_t>(msg.at(index + i)) << ((7 - i) * 8));
-            }
-        }
-        else
-        {
-            for (std::size_t i = 0; i < 8; ++i)
-            {
-                raw |= (static_cast<std::uint64_t>(msg.at(index + i)) << (i * 8));
-            }
-        }
+        const auto raw = detail::readUnsigned<std::uint64_t, Order>(msg, index);
         return std::bit_cast<double>(raw);
     }
 
@@ -327,28 +340,28 @@ namespace MessageParser
     // ========================================================================
 
     /// Converts all fields from a message at compile time, returning a tuple of results.
-    template<typename T, std::size_t size, typename... Fields>
+    template<typename T, std::size_t size, FieldConfig... Fields>
     [[nodiscard]] constexpr auto convertAll(const std::array<T, size> &msg, const Fields &...fields)
     {
         return std::make_tuple(convertByteType(msg, fields)...);
     }
 
     /// Overload for std::span
-    template<typename... Fields>
+    template<FieldConfig... Fields>
     [[nodiscard]] constexpr auto convertAll(std::span<const std::uint8_t> msg, const Fields &...fields)
     {
         return std::make_tuple(convertByteType(msg, fields)...);
     }
 
     /// Checks whether all fields in the message have valid values.
-    template<typename T, std::size_t size, typename... Fields>
+    template<typename T, std::size_t size, FieldConfig... Fields>
     [[nodiscard]] constexpr bool validateMessage(const std::array<T, size> &msg, const Fields &...fields)
     {
         return (convertByteType(msg, fields).has_value() && ...);
     }
 
     /// Overload for std::span
-    template<typename... Fields>
+    template<FieldConfig... Fields>
     [[nodiscard]] constexpr bool validateMessage(std::span<const std::uint8_t> msg, const Fields &...fields)
     {
         return (convertByteType(msg, fields).has_value() && ...);
@@ -430,41 +443,31 @@ namespace MessageParser
     }
 
     /// Parses fields in order and reports the first failing field and its name, if available.
-    template<typename T, std::size_t size, typename... Fields>
+    template<typename T, std::size_t size, FieldConfig... Fields>
     [[nodiscard]] constexpr auto convertAllDetailed(const std::array<T, size> &msg, const Fields &...fields)
     {
         return convertAllDetailedImpl<0>(msg, fields...);
     }
 
     /// Span overload for detailed parsing; short buffers report InvalidSize.
-    template<typename... Fields>
+    template<FieldConfig... Fields>
     [[nodiscard]] constexpr auto convertAllDetailed(std::span<const std::uint8_t> msg, const Fields &...fields)
     {
         return convertAllDetailedImpl<0>(msg, fields...);
     }
 
     /// Returns the first validation failure with its field index and optional name.
-    template<typename T, std::size_t size, typename... Fields>
+    template<typename T, std::size_t size, FieldConfig... Fields>
     [[nodiscard]] constexpr std::expected<void, FieldRanges::ParseFailure> validateMessageDetailed(const std::array<T, size> &msg, const Fields &...fields)
     {
-        const auto result = convertAllDetailed(msg, fields...);
-        if (!result)
-        {
-            return std::unexpected(result.error());
-        }
-        return {};
+        return convertAllDetailed(msg, fields...).transform([](const auto &) {});
     }
 
     /// Span overload for detailed validation.
-    template<typename... Fields>
+    template<FieldConfig... Fields>
     [[nodiscard]] constexpr std::expected<void, FieldRanges::ParseFailure> validateMessageDetailed(std::span<const std::uint8_t> msg, const Fields &...fields)
     {
-        const auto result = convertAllDetailed(msg, fields...);
-        if (!result)
-        {
-            return std::unexpected(result.error());
-        }
-        return {};
+        return convertAllDetailed(msg, fields...).transform([](const auto &) {});
     }
 
 }// namespace MessageParser

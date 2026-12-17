@@ -108,6 +108,9 @@ namespace MessageParser
         T::range;
     };
 
+    template<typename T>
+    concept FieldConfig = IsFieldConfiguration<T>;
+
     /// Concept for bit-field configurations
     template<typename T>
     concept IsBitFieldConfiguration = requires {

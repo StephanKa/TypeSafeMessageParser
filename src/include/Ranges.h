@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -100,8 +101,13 @@ namespace FieldRanges
         std::array<type, sizeof...(Entries)> possibleValues;
     };
 
+    /// Predicate callable with a field value and returning a boolean result.
+    template<typename Pred, typename T>
+    concept Validator = std::predicate<const Pred &, T>;
+
     /// Custom validator predicate range - accepts a constexpr-callable predicate
     template<typename T, typename Pred>
+        requires Validator<Pred, T>
     struct CustomRange
     {
         Pred predicate;

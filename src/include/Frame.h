@@ -2,6 +2,7 @@
 
 #include "Crc.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -78,12 +79,7 @@ namespace MessageParser
     template<typename Frame>
     [[nodiscard]] constexpr std::expected<std::span<const std::uint8_t>, FieldRanges::ParseError> parseFrame(std::span<const std::uint8_t> data) noexcept
     {
-        const auto result = parseFrameDetailed<Frame>(data);
-        if (!result)
-        {
-            return std::unexpected(result.error().code);
-        }
-        return *result;
+        return parseFrameDetailed<Frame>(data).transform_error([](const auto &failure) { return failure.code; });
     }
 
     /// Build a framed message from payload bytes
@@ -96,20 +92,13 @@ namespace MessageParser
         std::array<std::uint8_t, frameSize> frame{};
         frame[0] = Frame::header;
         frame[1] = static_cast<std::uint8_t>(PayloadSize);
-        for (std::size_t i = 0; i < PayloadSize; ++i)
-        {
-            frame[2 + i] = payload[i];
-        }
+        std::ranges::copy(payload, frame.begin() + 2);
         if constexpr (Frame::hasCrc)
         {
             auto payloadSpan = std::span<const std::uint8_t>(frame.data() + 2, PayloadSize);
             frame[2 + PayloadSize] = computeCrc8(payloadSpan);
-            frame[frameSize - 1] = Frame::trailer;
         }
-        else
-        {
-            frame[frameSize - 1] = Frame::trailer;
-        }
+        frame[frameSize - 1] = Frame::trailer;
         return frame;
     }
 

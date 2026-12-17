@@ -773,6 +773,30 @@ TEST_CASE("Signed int16_t field big-endian")
     STATIC_REQUIRE(*result == int16_t{ -2 });
 }
 
+TEST_CASE("Signed and floating-point values round-trip in both byte orders at compile time")
+{
+    constexpr auto check = [] {
+        std::array<std::uint8_t, 16> data{};
+        constexpr auto signedBe = FieldConfiguration<0, std::int32_t>{};
+        constexpr auto signedLe = FieldConfiguration<4, std::int32_t, FieldRanges::MinMaxRange{ .min = INT32_MIN, .max = INT32_MAX }, ByteOrder::LittleEndian>{};
+        MessageParser::encodeField(data, signedBe, std::int32_t{ -2 });
+        MessageParser::encodeField(data, signedLe, std::int32_t{ -2 });
+        MessageParser::encodeDoubleField<8, ByteOrder::LittleEndian>(data, 1.5);
+        return data[0] == 0xFF && data[3] == 0xFE && data[4] == 0xFE && data[7] == 0xFF && *MessageParser::convertByteType(data, signedBe) == -2
+               && *MessageParser::convertByteType(std::span<const std::uint8_t>{ data }, signedLe) == -2 && MessageParser::getDoubleField<8, ByteOrder::LittleEndian>(data) == 1.5;
+    };
+    STATIC_REQUIRE(check());
+    REQUIRE(check());
+}
+
+TEST_CASE("Multi-byte decoding preserves non-byte array element behavior")
+{
+    constexpr std::array<std::uint16_t, 2> data{ 0, 0x100 };
+    constexpr auto result = MessageParser::convertByteType(data, FieldConfiguration<0, std::uint16_t>{});
+    STATIC_REQUIRE(result.has_value());
+    STATIC_REQUIRE(*result == 0x100);
+}
+
 TEST_CASE("Signed int16_t field little-endian")
 {
     static constexpr auto val = FieldConfiguration<0, int16_t, FieldRanges::MinMaxRange{ .min = int16_t{ -32768 }, .max = int16_t{ 32767 } }, ByteOrder::LittleEndian>{};
@@ -888,6 +912,29 @@ TEST_CASE("BitField with range validation")
 // ===========================================================================
 // Custom validator predicate tests
 // ===========================================================================
+
+#if defined(__cpp_static_call_operator) && __cpp_static_call_operator >= 202207L
+struct EvenStaticPredicate
+{
+    static constexpr bool operator()(std::uint8_t value)
+    {
+        return value % 2 == 0;
+    }
+};
+
+TEST_CASE("CustomRange accepts static call operators")
+{
+    static_assert(FieldRanges::Validator<EvenStaticPredicate, std::uint8_t>);
+    static_assert(!FieldRanges::Validator<int, std::uint8_t>);
+    static_assert(MessageParser::FieldConfig<FieldConfiguration<0, std::uint8_t>>);
+    static_assert(!MessageParser::FieldConfig<int>);
+    static constexpr auto field = FieldConfiguration<0, std::uint8_t, FieldRanges::CustomRange<std::uint8_t, EvenStaticPredicate>{ {} }>{};
+    constexpr std::array<std::uint8_t, 1> valid{ 4 };
+    constexpr std::array<std::uint8_t, 1> invalid{ 3 };
+    STATIC_REQUIRE(MessageParser::convertByteType(valid, field).has_value());
+    STATIC_REQUIRE(MessageParser::convertByteType(invalid, field).error() == FieldRanges::ParseError::CustomValidationFailed);
+}
+#endif
 
 TEST_CASE("CustomRange with predicate accepting even numbers")
 {
