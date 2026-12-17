@@ -7,3 +7,4 @@
 #include "Ranges.h"
 #include "Registry.h"
 #include "Serialization.h"
+#include "VariableLength.h"
