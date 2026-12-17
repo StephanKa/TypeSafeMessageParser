@@ -1350,6 +1350,19 @@ TEST_CASE("verifyCrc8 fails for incorrect CRC")
     REQUIRE(result.error() == FieldRanges::ParseError::ChecksumMismatch);
 }
 
+TEST_CASE("Parameterized CRC presets match published check vectors")
+{
+    constexpr std::array<std::uint8_t, 9> data{ '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+    STATIC_REQUIRE(MessageParser::computeCrc<MessageParser::Crc16Ccitt>(data) == 0x29B1);
+    STATIC_REQUIRE(MessageParser::computeCrc<MessageParser::Crc16Modbus>(data) == 0x4B37);
+    STATIC_REQUIRE(MessageParser::computeCrc<MessageParser::Crc16X25>(data) == 0x906E);
+    STATIC_REQUIRE(MessageParser::computeCrc<MessageParser::Crc32C>(data) == 0xE3069283);
+    STATIC_REQUIRE(MessageParser::computeFletcher16(data) == 0x1EDE);
+    STATIC_REQUIRE(MessageParser::computeXorChecksum(data) == 0x31);
+    const std::span<const std::uint8_t> runtime{ data };
+    REQUIRE(MessageParser::computeCrc<MessageParser::Crc16Modbus>(runtime) == 0x4B37);
+}
+
 // ===========================================================================
 // Message framing tests
 // ===========================================================================

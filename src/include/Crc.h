@@ -2,6 +2,7 @@
 
 #include "Fields.h"
 
+#include <concepts>
 #include <cstdint>
 #include <expected>
 #include <span>
@@ -39,6 +40,77 @@ namespace MessageParser
     // ========================================================================
     // CRC / Checksum verification
     // ========================================================================
+
+    /// CRC parameters use the normal (unreflected) polynomial representation.
+    template<std::unsigned_integral T, T Polynomial, T Initial, bool ReflectInput, bool ReflectOutput, T FinalXor>
+    struct CrcParameters
+    {
+        using value_type = T;
+        static constexpr T polynomial = Polynomial;
+        static constexpr T initial = Initial;
+        static constexpr bool reflectInput = ReflectInput;
+        static constexpr bool reflectOutput = ReflectOutput;
+        static constexpr T finalXor = FinalXor;
+    };
+
+    using Crc16Ccitt = CrcParameters<std::uint16_t, 0x1021, 0xFFFF, false, false, 0x0000>;
+    using Crc16Modbus = CrcParameters<std::uint16_t, 0x8005, 0xFFFF, true, true, 0x0000>;
+    using Crc16X25 = CrcParameters<std::uint16_t, 0x1021, 0xFFFF, true, true, 0xFFFF>;
+    using Crc32C = CrcParameters<std::uint32_t, 0x1EDC6F41, 0xFFFFFFFF, true, true, 0xFFFFFFFF>;
+
+    template<typename Parameters>
+    [[nodiscard]] constexpr typename Parameters::value_type computeCrc(std::span<const std::uint8_t> data) noexcept
+    {
+        using T = typename Parameters::value_type;
+        constexpr auto width = std::numeric_limits<T>::digits;
+        static_assert(width >= 8, "CRC width must be at least eight bits.");
+        const auto reflect = [](T value, int bits) {
+            T result{};
+            for (int i = 0; i < bits; ++i)
+            {
+                result = static_cast<T>((result << 1) | (value & 1));
+                value = static_cast<T>(value >> 1);
+            }
+            return result;
+        };
+        T crc = Parameters::initial;
+        for (auto byte : data)
+        {
+            if constexpr (Parameters::reflectInput)
+                byte = static_cast<std::uint8_t>(reflect(static_cast<T>(byte), 8));
+            crc = static_cast<T>(crc ^ static_cast<T>(static_cast<T>(byte) << (width - 8)));
+            for (int i = 0; i < 8; ++i)
+            {
+                const bool high = (crc & (T{ 1 } << (width - 1))) != 0;
+                crc = static_cast<T>(crc << 1);
+                if (high)
+                    crc = static_cast<T>(crc ^ Parameters::polynomial);
+            }
+        }
+        if constexpr (Parameters::reflectOutput)
+            crc = reflect(crc, width);
+        return static_cast<T>(crc ^ Parameters::finalXor);
+    }
+
+    [[nodiscard]] constexpr std::uint16_t computeFletcher16(std::span<const std::uint8_t> data) noexcept
+    {
+        std::uint16_t sum1{};
+        std::uint16_t sum2{};
+        for (auto byte : data)
+        {
+            sum1 = static_cast<std::uint16_t>((sum1 + byte) % 255);
+            sum2 = static_cast<std::uint16_t>((sum2 + sum1) % 255);
+        }
+        return static_cast<std::uint16_t>((sum2 << 8) | sum1);
+    }
+
+    [[nodiscard]] constexpr std::uint8_t computeXorChecksum(std::span<const std::uint8_t> data) noexcept
+    {
+        std::uint8_t result{};
+        for (auto byte : data)
+            result ^= byte;
+        return result;
+    }
 
     /// CRC-8 (polynomial 0x07, init 0x00)
     [[nodiscard]] constexpr std::uint8_t computeCrc8(std::span<const std::uint8_t> data) noexcept
