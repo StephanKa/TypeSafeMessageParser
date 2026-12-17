@@ -2,13 +2,28 @@
 
 A **header-only, compile-time type-safe message parser library for C++23**. It parses raw byte arrays — such as those received from CAN bus, serial lines, or other embedded communication protocols — into strongly-typed C++ values with validated ranges, all evaluated at compile time where possible.
 
+## Quick start
+
+```cpp
+#include <MessageParser.h>
+
+constexpr auto temperature = NamedFieldConfiguration<0, std::uint16_t>{ .name = "temperature" };
+constexpr auto message = MessageParser::makeMessage(temperature);
+constexpr auto bytes = message.encode({ 42 });
+static_assert(bytes && message.roundTrips({ 42 }));
+auto parsed = message.parse(*bytes); // expected<tuple<uint16_t>, ParseFailure>
+```
+
+`makeMessage()` supports checked whole-message parsing and encoding; the
+individual-field functions below remain available for advanced use.
+
 ## Features
 
 - **Header-only** — include the umbrella `MessageParser.h` or focused headers such as `Codec.h` and `Frame.h`
 - **Compile-time parsing** — all parsing and validation can be performed via `constexpr`/`consteval`, catching errors at build time instead of runtime
 - **Type-safe field mapping** — fields are declared with an explicit type (`uint8_t`, `uint16_t`, `enum`, …) and a byte index; the parser reads and casts accordingly
 - **Compile-time factory helpers** — `makeField()` and `makeBitField()` reduce boilerplate when declaring field configurations
-- **Schema builder** — `makeSchema()` creates a `MessageSchema` object with `.convertAll()`, `.validate()`, and `.parse()` convenience methods
+- **Message definitions** — `makeMessage()` provides checked parse/encode/validate and compile-time layout diagnostics; the existing `makeSchema()` API remains available
 - **Range validation** — every field can carry a `MinMaxRange<T>` (inclusive min/max) or a `SpecificRange<V...>` (exact allowed values); validation returns `std::expected<T, ParseError>` so errors are always handled explicitly
 - **Custom validator predicates** — supply a `constexpr` lambda as a `CustomRange` to implement arbitrary validation logic (e.g., "must be a multiple of 4")
 - **Cross-field validation** — validate constraints that depend on multiple fields using `validateCrossField()` / `validateCrossFields()`
@@ -16,12 +31,14 @@ A **header-only, compile-time type-safe message parser library for C++23**. It p
 - **Enum support** — enum values are first-class citizens; a field typed as an enum is read from raw bytes and validated through the same range mechanism
 - **Signed integer support** — `int8_t`, `int16_t`, `int32_t` fields are parsed correctly via two's complement
 - **Floating-point fields** — `getFloatField()` / `getDoubleField()` parse IEEE 754 `float`/`double` from raw bytes
-- **Bit-field support** — `BitFieldConfiguration` allows parsing fields that span partial bytes (e.g., 3-bit flag at bit offset 5)
+- **Bit-field support** — bit fields up to 64 bits, including DBC Intel and Motorola numbering, with checked encoding
 - **Multi-byte fields** — fields wider than one byte (e.g., `uint16_t`, `uint32_t`) are supported
 - **Byte order control** — fields can be parsed as **big-endian** (default) or **little-endian** via the `ByteOrder` template parameter
 - **Message serialization (encode)** — `encodeField()` and `encodeFieldChecked()` write typed values back into byte arrays with the same compile-time safety
 - **CRC/checksum verification** — built-in `computeCrc8()`, `computeCrc16()`, `computeCrc32()`, and `verifyCrc8()`/`verifyCrc16()` for integrity checking
-- **Message framing** — `FrameDefinition` + `buildFrame()` / `parseFrame()` handle header/length/payload/CRC/trailer structure
+- **Message framing** — `FrameDefinition` + `buildFrame()` / `parseFrame()` handle header/length/payload/CRC/trailer structure; `FrameStreamParser` consumes arbitrary chunks without allocation
+- **Physical values** — `ScaledFieldConfiguration` applies a factor and offset and rejects physical values that cannot be represented exactly on encoding
+- **Variable-length views** — `parseLengthPrefixed()` and `parseTlv()` expose bounds-checked spans without allocation
 - **Message ID dispatch** — compile-time `MessageRegistry` maps message IDs to type-safe parse handlers
 - **Named fields** — `NamedFieldConfiguration` attaches a `string_view` name for debug printing and logging
 - **Reflection / field iteration** — `forEachField()`, `forEachFieldIndexed()`, `fieldCount()` for iterating over field definitions
@@ -142,6 +159,10 @@ forEachField([](const auto &f) { /* process each field */ },
 | `makeField<Index, T, Range, Order>()` | Compile-time factory that returns a `FieldConfiguration` |
 | `makeBitField<ByteIdx, BitOff, BitWidth, T, Range>()` | Compile-time factory that returns a `BitFieldConfiguration` |
 | `MessageSchema<Fields...>` / `makeSchema(fields...)` | Groups fields and provides schema-level parse/validate/convertAll helpers |
+| `MessageDefinition<Fields...>` / `makeMessage(fields...)` | Checked whole-message parse, encode, validate, and round-trip checks |
+| `inspectLayout<Fields...>()` | Reports bit-level coverage, gaps, and overlapping field indices |
+| `DbcBitFieldConfiguration<StartBit, Width, T, Order>` | DBC Intel/Motorola bit numbering with signed and unsigned values |
+| `ScaledFieldConfiguration<RawField>` | Applies physical-value factor, offset, and an optional unit label |
 | `MinMaxRange<T>{min, max}` | Inclusive minimum/maximum range |
 | `SpecificRange<V...>{}` | Exact set of allowed values |
 | `CustomRange<T, Pred>{predicate}` | Custom validator — any `constexpr` callable returning `bool` |

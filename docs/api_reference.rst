@@ -282,6 +282,26 @@ for the existing parser functions.
    static_assert(schema.validate(msg));
    constexpr auto parsed = schema.convertAll(msg);
 
+MessageDefinition and makeMessage
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``makeMessage(fields...)`` creates a checked whole-message interface.
+``parse(data)`` returns an ``expected`` tuple or the first ``ParseFailure``;
+``encode(values)`` returns an ``expected`` byte array or a failure.
+``validate(data)``, ``sizeBytes()``, and ``roundTrips(values)`` are also
+available. Size is the greatest field end, so unused bytes are zero on encode.
+``inspectLayout<Fields...>()`` reports covered and gap bits and the indices of
+the first overlapping pair. Message definitions reject overlapping fields at
+compile time. Existing ``makeSchema`` behavior is unchanged.
+
+.. code-block:: cpp
+
+   constexpr auto counter = NamedFieldConfiguration<0, std::uint16_t>{.name = "counter"};
+   constexpr auto message = MessageParser::makeMessage(counter);
+   constexpr auto bytes = message.encode({42});
+   static_assert(bytes && message.roundTrips({42}));
+   auto parsed = message.parse(*bytes);
+
 BitFieldConfiguration
 ---------------------
 
@@ -315,6 +335,13 @@ don't align to byte boundaries (common in CAN bus).
 - ``FieldType`` — The C++ type to cast the extracted bits to
 - ``Range`` — Optional range constraint
 
+Widths up to 64 bits are supported, including fields crossing nine bytes.
+Signed fields are sign-extended. ``DbcBitFieldConfiguration<StartBit, Width,
+T, DbcBitOrder::Intel>`` uses DBC little-endian start-bit numbering;
+``DbcBitOrder::Motorola`` uses DBC Motorola sawtooth numbering.
+``encodeBitFieldChecked`` preserves surrounding bits and rejects out-of-range
+values.
+
 **Example:**
 
 .. code-block:: cpp
@@ -325,6 +352,22 @@ don't align to byte boundaries (common in CAN bus).
    // 4-bit field at bit offset 0 with range validation
    static constexpr auto priority = BitFieldConfiguration<0, 0, 4, uint8_t,
        FieldRanges::MinMaxRange{.min = uint8_t{0}, .max = uint8_t{7}}>{};
+
+Scaled fields
+-------------
+
+``ScaledFieldConfiguration<RawField>`` wraps an integral or bit field and
+provides a factor, offset, and optional unit label. The physical value is
+``raw * factor + offset``. Encoding rejects non-finite inputs, zero or
+non-finite factors, raw overflow, and values that do not exactly reproduce
+the supplied ``double`` when decoded; no lossy rounding is performed.
+
+.. code-block:: cpp
+
+   using Raw = DbcBitFieldConfiguration<0, 12, std::int16_t, DbcBitOrder::Intel>;
+   constexpr ScaledFieldConfiguration<Raw> temperature{Raw{}, 0.5, -40.0, "C"};
+   constexpr auto message = MessageParser::makeMessage(temperature);
+   static_assert(message.roundTrips({10.0}));
 
 NamedFieldConfiguration
 -----------------------
@@ -636,6 +679,12 @@ Encodes an IEEE 754 ``double`` into 8 bytes at the given index.
 CRC / Checksum
 ^^^^^^^^^^^^^^
 
+``computeCrc<Parameters>(data)`` supports configurable unsigned CRC widths,
+normal-form polynomial, initial value, input/output reflection, and final XOR.
+Presets are ``Crc16Ccitt``, ``Crc16Modbus``, ``Crc16X25``, and ``Crc32C``.
+``computeFletcher16(data)`` and ``computeXorChecksum(data)`` provide additional
+checksums.
+
 computeCrc8(data)
 """""""""""""""""
 
@@ -732,6 +781,32 @@ Constructs a framed message. If the frame has CRC enabled, it is computed and in
 automatically.
 
 **Returns:** ``std::array<uint8_t, Frame::overhead + PayloadSize>``
+
+For runtime-sized payloads, the overload taking ``std::span<const uint8_t>``
+returns ``std::expected<StaticVector<uint8_t, Frame::maxFrameSize>, ParseError>``.
+It rejects oversized payloads and does not allocate. ``StaticVector`` exposes
+``span()``, checked ``push_back()`` and ``resize()``, and ``clear()``.
+
+FrameStreamParser<Frame>
+""""""""""""""""""""""""
+
+``FrameStreamParser`` accepts arbitrary chunks using ``consume(bytes, callback)``.
+The callback receives a payload span valid only until the callback returns; it
+must not re-enter or reset the same parser. The returned ``StreamResult`` reports
+delivered frames, discarded bytes, invalid candidates, and the last framing
+failure in that call. Invalid candidates are resynchronized from their next
+byte. Call ``reset()`` on a transport timeout to discard a partial candidate.
+A plausible but incomplete length cannot be distinguished from a genuine
+partial frame until more bytes arrive or the caller resets the parser.
+
+Variable-length views
+"""""""""""""""""""""
+
+``parseLengthPrefixed(data)`` reads a one-byte length followed by its value.
+``parseTlv(data)`` reads a one-byte tag followed by the same length/value
+format. Both return ``expected`` containing non-owning value and remainder
+spans, or ``InvalidSize`` with a byte offset. The spans remain valid only as
+long as the input storage remains valid.
 
 parseFrame<Frame>(data)
 """""""""""""""""""""""
