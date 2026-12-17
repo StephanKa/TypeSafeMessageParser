@@ -9,6 +9,9 @@ Added
 
 **Core API and diagnostics:**
 
+- Use constexpr endian/bit-cast conversions, C++23 expected operations, and table-driven runtime CRCs.
+- Constrain field APIs and custom validators with named concepts; support static call operators.
+- Use ``std::println`` in examples when available and document the coroutine streaming decision.
 - Split the public implementation into focused headers while retaining ``MessageParser.h`` as the umbrella include.
 - Added install/export support for ``TypeSafeMessageParser::TypeSafeMessageParser``, plus Conan and vcpkg overlay-port packaging.
 - Added ``ParseFailure`` and detailed field/frame parsing APIs without changing existing result types.

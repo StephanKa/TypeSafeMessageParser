@@ -114,6 +114,10 @@ auto crossValid = validateCrossField(msg, [](const auto &m) {
 std::span<const uint8_t> spanMsg(msg);
 auto spanResult = convertByteType(spanMsg, Fields::rpm);
 
+// std::expected monadic operations preserve parse errors
+auto scaledRpm = convertByteType(spanMsg, Fields::rpm)
+    .transform([](auto rpm) { return rpm / 100; });
+
 // 12. std::format integration
 auto errStr = std::format("Error: {}", ParseError::BelowRange); // "Error: BelowRange"
 

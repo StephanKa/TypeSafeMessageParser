@@ -118,7 +118,10 @@ CustomRange<T, Pred>
 
 .. code-block:: cpp
 
-   template<typename T, typename Pred>
+   template<typename Pred, typename T>
+   concept Validator = std::predicate<const Pred&, T>;
+
+   template<typename T, typename Pred> requires Validator<Pred, T>
    struct CustomRange {
        Pred predicate;
    };
@@ -139,6 +142,21 @@ that takes a value and returns ``bool``. Returns ``CustomValidationFailed`` on f
    constexpr auto isAligned = [](auto val) constexpr { return val % 4 == 0; };
    static constexpr auto aligned = FieldConfiguration<0, uint16_t,
        FieldRanges::CustomRange<uint16_t, decltype(isAligned)>{isAligned}>{};
+
+Stateless C++23 predicates may also use a static call operator:
+
+.. code-block:: cpp
+
+   struct Even {
+       static constexpr bool operator()(uint8_t value) { return value % 2 == 0; }
+   };
+   static constexpr auto field = FieldConfiguration<0, uint8_t,
+       FieldRanges::CustomRange<uint8_t, Even>{Even{}}>{};
+
+``FieldRanges::Validator`` rejects non-callable predicates at the declaration.
+``MessageParser::FieldConfig`` names the existing field-configuration concept;
+for example, ``MessageParser::convertByteType(msg, 42)`` fails its constraint
+instead of failing inside the parser.
 
 Concepts
 ^^^^^^^^
@@ -626,6 +644,9 @@ computeCrc8(data)
    constexpr std::uint8_t computeCrc8(std::span<const std::uint8_t> data);
 
 Computes CRC-8 with polynomial 0x07, initial value 0x00.
+CRC-8, CRC-16, and CRC-32 use bitwise computation during constant evaluation
+and lookup tables at runtime. Using all three runtime tables requires about
+1.75 KiB of read-only storage.
 
 computeCrc16(data)
 """"""""""""""""""

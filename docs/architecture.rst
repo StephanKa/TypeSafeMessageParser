@@ -384,8 +384,32 @@ The library uses C++23 concepts to constrain template parameters:
 - ``IsSpecificRange`` — matches types with a ``possibleValues`` member
 - ``IsMinMaxRange`` — matches types with ``min`` and ``max`` members
 - ``IsCustomRange`` — matches types with a ``predicate`` member
+- ``Validator`` — checks that a const predicate accepts the configured value type
+- ``FieldConfig`` — names the field configuration constraint used by parsing and encoding
 - ``IsFieldConfiguration`` — matches types with ``byteIndex``, ``byteLength``, ``type``, and ``range``
 - ``IsBitFieldConfiguration`` — matches types with ``byteIndex``, ``bitOff``, ``bitLen``, ``type``, and ``range``
 - ``IsNamedFieldConfiguration`` — extends ``IsFieldConfiguration`` with a ``name`` member
 
 These concepts enable clear compile-time error messages when incorrect types are used.
+
+C++23 Modernization Notes
+-------------------------
+
+The schema and registry currently have no duplicated const/non-const overloads
+that would benefit from explicit object parameters. ``ParseError`` string
+conversion intentionally returns ``"Unknown"`` for invalid enum values, so it
+does not use ``std::unreachable``. Frame copying uses a constexpr ranges
+algorithm; the newer enumerate, zip and chunk adaptors do not simplify the
+current operations enough to justify additional standard-library requirements.
+Byte conversions use ``std::bit_cast`` because ``std::as_bytes`` is not
+constexpr in C++23.
+
+Streaming and Coroutines
+------------------------
+
+``std::generator`` is not used for streaming fields or frames. Coroutine frames
+can require dynamic allocation and allocation-failure handling, and generator
+availability varies across C++23 standard libraries. Those properties conflict
+with the library's heap-free, no-exceptions portability goals. A future streaming
+API should instead make storage and error handling explicit; this decision does
+not preclude an optional coroutine adapter later.

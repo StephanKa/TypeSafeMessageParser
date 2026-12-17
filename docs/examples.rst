@@ -153,8 +153,7 @@ Properly handle all error cases:
 .. code-block:: cpp
 
    #include "MessageParser.h"
-   #include <format>
-   #include <iostream>
+   #include <print>
 
    void handleField(const std::array<uint8_t, 2>& msg) {
        static constexpr auto field = FieldConfiguration<0, uint16_t,
@@ -162,29 +161,29 @@ Properly handle all error cases:
 
        auto result = MessageParser::convertByteType(msg, field);
        if (result.has_value()) {
-           std::cout << "Value: " << *result << '\n';
+           std::println("Value: {}", *result);
        } else {
-           // Using std::format integration
-           std::cout << std::format("Error: {}\n", result.error());
-           // Or using operator<<
-           std::cout << "Error: " << result.error() << '\n';
+           std::println("Error: {}", result.error());
 
            switch (result.error()) {
                case FieldRanges::ParseError::BelowRange:
-                   std::cout << "Value too low\n"; break;
+                   std::println("Value too low"); break;
                case FieldRanges::ParseError::AboveRange:
-                   std::cout << "Value too high\n"; break;
+                   std::println("Value too high"); break;
                case FieldRanges::ParseError::ValueNotExist:
-                   std::cout << "Value not in allowed set\n"; break;
+                   std::println("Value not in allowed set"); break;
                case FieldRanges::ParseError::InvalidSize:
-                   std::cout << "Message size mismatch\n"; break;
+                   std::println("Message size mismatch"); break;
                case FieldRanges::ParseError::ChecksumMismatch:
-                   std::cout << "CRC/checksum failed\n"; break;
+                   std::println("CRC/checksum failed"); break;
                case FieldRanges::ParseError::CustomValidationFailed:
-                   std::cout << "Custom predicate failed\n"; break;
+                   std::println("Custom predicate failed"); break;
            }
        }
    }
+
+These examples require a standard library with ``<print>`` support. The
+repository's executable falls back to formatted streams when it is unavailable.
 
 Custom Validator Predicates
 ---------------------------
@@ -497,8 +496,7 @@ Use named fields and iteration for debugging/logging:
 .. code-block:: cpp
 
    #include "MessageParser.h"
-   #include <format>
-   #include <iostream>
+   #include <print>
 
    static constexpr auto tempField = NamedFieldConfiguration<0, uint16_t,
        FieldRanges::MinMaxRange{.min = uint16_t{0}, .max = uint16_t{1000}}>{.name = "temperature"};
@@ -507,15 +505,15 @@ Use named fields and iteration for debugging/logging:
 
    void logFields() {
        // Access field names at compile time
-       std::cout << std::format("Field: {}, offset: {}\n", tempField.name, tempField.byteIndex);
+       std::println("Field: {}, offset: {}", tempField.name, tempField.byteIndex);
 
        // Iterate over fields
        MessageParser::forEachFieldIndexed([](std::size_t idx, const auto& field) {
-           std::cout << std::format("  [{}] byteIndex={}, size={}\n",
+           std::println("  [{}] byteIndex={}, size={}",
                idx, field.byteIndex, field.byteLength);
        }, tempField, pressField);
 
-       std::cout << std::format("Total fields: {}\n",
+       std::println("Total fields: {}",
            MessageParser::fieldCount<decltype(tempField), decltype(pressField)>());
    }
 
