@@ -1,5 +1,8 @@
 # Type Safe Message Parser
 
+[![CMake](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/build_cmake.yml/badge.svg?branch=main)](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/build_cmake.yml)
+[![Docs](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/docs_pages.yml/badge.svg?branch=main)](https://github.com/StephanKa/TypeSafeMessageParser/actions/workflows/docs_pages.yml)
+
 A **header-only, compile-time type-safe message parser library for C++23**. It parses raw byte arrays — such as those received from CAN bus, serial lines, or other embedded communication protocols — into strongly-typed C++ values with validated ranges, all evaluated at compile time where possible.
 
 ## Quick start
