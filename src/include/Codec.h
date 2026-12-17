@@ -17,6 +17,11 @@ namespace MessageParser
 {
     namespace detail
     {
+        template<typename T>
+        concept HasTupleSize = requires {
+            std::tuple_size<std::remove_cvref_t<T>>::value;// NOLINT(modernize-type-traits): tuple_size_v is not SFINAE-friendly.
+        };
+
         template<typename UInt, ByteOrder Order, typename Message>
         [[nodiscard]] constexpr UInt readUnsigned(const Message &msg, std::size_t index)
         {
@@ -83,7 +88,7 @@ namespace MessageParser
     template<typename Field>
     [[nodiscard]] constexpr decltype(Field::type) getField(const auto &msg)
     {
-        if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
+        if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(Field::byteIndex < messageSize, "Field index exceeds the message bounds.");
@@ -191,7 +196,7 @@ namespace MessageParser
     template<FieldConfig Field>
     [[nodiscard]] constexpr auto convertByteType(const auto &msg, [[maybe_unused]] const Field &field)
     {
-        if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
+        if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(Field::byteIndex <= messageSize && Field::byteLength <= messageSize - Field::byteIndex,
@@ -277,7 +282,7 @@ namespace MessageParser
         static_assert(BitField::bitLen > 0 && BitField::bitLen <= 32, "Bit-field width must be between 1 and 32 bits.");
         static_assert(totalBits <= 32, "Bit-field offset plus width cannot exceed the 32-bit decoder.");
 
-        if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
+        if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(BitField::byteIndex <= messageSize && bytesNeeded <= messageSize - BitField::byteIndex,
@@ -305,7 +310,7 @@ namespace MessageParser
     template<std::size_t index, ByteOrder Order = ByteOrder::BigEndian>
     [[nodiscard]] constexpr auto getFloatField(const auto &msg)
     {
-        if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
+        if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(index <= messageSize && 4 <= messageSize - index, "Float field exceeds the message bounds; check its index.");
@@ -317,7 +322,7 @@ namespace MessageParser
     template<std::size_t index, ByteOrder Order = ByteOrder::BigEndian>
     [[nodiscard]] constexpr auto getDoubleField(const auto &msg)
     {
-        if constexpr (requires { std::tuple_size<std::remove_cvref_t<decltype(msg)>>::value; })
+        if constexpr (detail::HasTupleSize<decltype(msg)>)
         {
             constexpr std::size_t messageSize = std::tuple_size_v<std::remove_cvref_t<decltype(msg)>>;
             static_assert(index <= messageSize && 8 <= messageSize - index, "Double field exceeds the message bounds; check its index.");

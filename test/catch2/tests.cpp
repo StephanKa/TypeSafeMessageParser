@@ -2,6 +2,7 @@
 #include <catch2/catch_all.hpp>
 #include <format>
 #include <functional>
+#include <numbers>
 #include <span>
 #include <sstream>
 #include <vector>
@@ -827,6 +828,16 @@ TEST_CASE("Signed int8_t range validation works")
 // Floating-point field support tests
 // ===========================================================================
 
+TEST_CASE("Parsing accepts dynamically sized message containers")
+{
+    const std::vector<std::uint8_t> msg{ 0x3F, 0xF0, 0, 0, 0, 0, 0, 0 };
+    REQUIRE(MessageParser::getField<FieldConfiguration<0, std::uint8_t>>(msg) == 0x3F);
+    REQUIRE(*MessageParser::convertByteType(msg, FieldConfiguration<0, std::uint16_t>{}) == 0x3FF0);
+    REQUIRE(*MessageParser::convertBitField(msg, BitFieldConfiguration<0, 0, 4, std::uint8_t>{}) == 3);
+    REQUIRE(MessageParser::getFloatField<0>(msg) == 1.875f);
+    REQUIRE(MessageParser::getDoubleField<0>(msg) == 1.0);
+}
+
 TEST_CASE("Float field big-endian parse")
 {
     // 3.14f = 0x4048F5C3 in IEEE 754
@@ -1137,17 +1148,17 @@ TEST_CASE("Encode float big-endian")
 TEST_CASE("Encode float little-endian")
 {
     std::array<uint8_t, 4> msg{};
-    MessageParser::encodeFloatField<0, ByteOrder::LittleEndian>(msg, 2.718f);
+    MessageParser::encodeFloatField<0, ByteOrder::LittleEndian>(msg, std::numbers::e_v<float>);
     auto decoded = MessageParser::getFloatField<0, ByteOrder::LittleEndian>(msg);
-    REQUIRE(decoded == Catch::Approx(2.718f).epsilon(0.001f));
+    REQUIRE(decoded == Catch::Approx(std::numbers::e_v<float>).epsilon(0.001f));
 }
 
 TEST_CASE("Encode double big-endian")
 {
     std::array<uint8_t, 8> msg{};
-    MessageParser::encodeDoubleField<0, ByteOrder::BigEndian>(msg, 3.14159265);
+    MessageParser::encodeDoubleField<0, ByteOrder::BigEndian>(msg, std::numbers::pi);
     auto decoded = MessageParser::getDoubleField<0, ByteOrder::BigEndian>(msg);
-    REQUIRE(decoded == Catch::Approx(3.14159265).epsilon(0.0000001));
+    REQUIRE(decoded == Catch::Approx(std::numbers::pi).epsilon(0.0000001));
 }
 
 TEST_CASE("Roundtrip encode-decode uint16_t preserves value")
@@ -1351,6 +1362,8 @@ TEST_CASE("Detailed frame parsing reports byte offsets and preserves the legacy 
     STATIC_REQUIRE_FALSE(detailed.has_value());
     STATIC_REQUIRE(detailed.error().code == FieldRanges::ParseError::ValueNotExist);
     STATIC_REQUIRE(detailed.error().byteOffset == 4);
+    STATIC_REQUIRE(detailed.error().fieldIndex == FieldRanges::ParseFailure::noField);
+    STATIC_REQUIRE(detailed.error().fieldName.empty());
 
     constexpr auto legacy = MessageParser::parseFrame<Frame>(data);
     STATIC_REQUIRE_FALSE(legacy.has_value());

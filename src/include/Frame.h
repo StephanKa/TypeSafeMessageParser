@@ -36,29 +36,29 @@ namespace MessageParser
     {
         if (data.size() < Frame::overhead)
         {
-            return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::InvalidSize, FieldRanges::ParseFailure::noField, {}, data.size() });
+            return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::InvalidSize, .byteOffset = data.size() });
         }
 
         if (data[0] != Frame::header)
         {
-            return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::ValueNotExist, FieldRanges::ParseFailure::noField, {}, 0 });
+            return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::ValueNotExist, .byteOffset = 0 });
         }
 
         const std::size_t payloadLen = data[1];
         if (payloadLen > Frame::maxPayload)
         {
-            return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::InvalidSize, FieldRanges::ParseFailure::noField, {}, 1 });
+            return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::InvalidSize, .byteOffset = 1 });
         }
         const std::size_t expectedSize = Frame::overhead + payloadLen;
 
         if (data.size() < expectedSize)
         {
-            return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::InvalidSize, FieldRanges::ParseFailure::noField, {}, data.size() });
+            return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::InvalidSize, .byteOffset = data.size() });
         }
 
         if (data[expectedSize - 1] != Frame::trailer)
         {
-            return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::ValueNotExist, FieldRanges::ParseFailure::noField, {}, expectedSize - 1 });
+            return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::ValueNotExist, .byteOffset = expectedSize - 1 });
         }
 
         auto payload = data.subspan(2, payloadLen);
@@ -68,7 +68,7 @@ namespace MessageParser
             auto storedCrc = data[2 + payloadLen];
             if (computeCrc8(payload) != storedCrc)
             {
-                return std::unexpected(FieldRanges::ParseFailure{ FieldRanges::ParseError::ChecksumMismatch, FieldRanges::ParseFailure::noField, {}, 2 + payloadLen });
+                return std::unexpected(FieldRanges::ParseFailure{ .code = FieldRanges::ParseError::ChecksumMismatch, .byteOffset = 2 + payloadLen });
             }
         }
 
