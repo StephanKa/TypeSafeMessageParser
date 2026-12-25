@@ -24,6 +24,9 @@ static_assert(parsed.has_value() && std::get<0>(*parsed) == 42);
 
 `encode()` and `parse()` return `std::expected` values, so errors can be checked before accessing the result.
 
+For runnable simulated ADS114S08B SPI and TMP117 I2C sensor reads, see the
+[sensor application example](docs/examples.rst#simulated-spi-and-i2c-sensor-application).
+
 To try this in [Compiler Explorer](https://godbolt.org/), run `python scripts/amalgamate.py` in the repository,
 paste the generated `single_include/MessageParser.h` into the editor, then append the example above without
 the `#include <MessageParser.h>` line. Select a C++23 compiler and add `-std=c++23` to its options.

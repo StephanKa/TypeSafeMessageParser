@@ -3,6 +3,83 @@ Examples
 
 This page shows practical examples of using TypeSafeMessageParser in real-world scenarios.
 
+Simulated SPI and I2C sensor application
+----------------------------------------
+
+The repository includes a runnable ``sensor_example`` demonstrating an
+ADS114S08B ADC over SPI and a TMP117 temperature sensor over I2C. The TMP117
+does not support SPI. Both transports are simulated; no hardware is accessed.
+
+With ``BUILD_EXAMPLE`` enabled, build and run it using:
+
+.. code-block:: console
+
+   cmake --build <build-directory> --target sensor_example
+   <build-directory>/src/sensor_example
+
+On Windows, run the generated ``sensor_example.exe`` from its configuration
+directory if using a multi-configuration generator. The expected output is::
+
+   Simulated ADS114S08B raw code: 8192
+   Simulated TMP117 temperature: 25 C
+   ADS114S08B INPMUX: AIN2 / AIN3
+   TMP117 averaging: 32 samples
+
+The example sends ADS114S08B ``RDATA`` (``0x12``) followed by two zero bytes
+and ignores the byte received while sending the command. It interprets the
+two data bytes as a signed, big-endian conversion code. It assumes the ADC
+has already been configured and a conversion is ready. The raw code is not a
+voltage: conversion requires the configured reference voltage and gain.
+
+For the TMP117, it writes temperature-register pointer ``0x00`` to the 7-bit
+address ``0x48`` and reads two big-endian, signed bytes. Each count is
+0.0078125 degrees Celsius. The address depends on the ADD0 connection.
+
+``src/sensor_registers.h`` maps the complete register addresses and named
+non-reserved bit fields for both devices. Bit-field offsets start at the most
+significant bit of the register's first byte. Enumerations name configurable
+multi-bit values; full-width registers use ``Adc::value``, ``Temp::rawValue``
+or, for signed temperatures and limits, ``Temp::temperature``. ADC offset and
+gain calibration registers are individual low and high bytes.
+
+The ADC map is:
+
+* ``00`` ID, ``01`` STATUS, ``02`` INPMUX, ``03`` PGA, ``04`` DATARATE,
+  ``05`` REF, ``06`` IDACMAG, ``07`` IDACMUX, ``08`` VBIAS, ``09`` SYS.
+* ``0A`` reserved, ``0B`` OFCAL0, ``0C`` OFCAL1, ``0D`` reserved,
+  ``0E`` FSCAL0, ``0F`` FSCAL1, ``10`` GPIODAT, ``11`` GPIOCON.
+
+The TMP117 map is:
+
+* ``00`` temperature, ``01`` configuration, ``02`` high limit, ``03`` low
+  limit, ``04`` EEPROM unlock, ``05`` EEPROM1, ``06`` EEPROM2, ``07``
+  temperature offset, ``08`` EEPROM3 and ``0F`` device ID.
+
+The example reads, modifies, writes and reads back ADC INPMUX and TMP117
+configuration. ADC register transfers use single-register RREG/WREG commands;
+TMP117 writes send the register pointer followed by the high and low bytes.
+The stubs reject unknown addresses, writes to read-only registers and changes
+to read-only or reserved bits, but they are **not device emulators**: they
+do not model conversion timing, read-to-clear flags, reset, EEPROM programming
+or all invalid field combinations. Some reserved encodings are rejected by
+typed fields, but callers must check the datasheet for cross-field constraints.
+EEPROM register contents in the stub are arbitrary, not factory values.
+
+On actual TMP117 hardware, reading configuration can clear status flags, and
+unlocking EEPROM can make writes permanent; in particular, preserve EEPROM1
+for NIST traceability. Do not copy the simulated read/modify/write flow into a
+driver without handling those effects and the datasheet's timing requirements.
+
+To adapt the example to hardware, replace the simulated transports with the
+platform's SPI and I2C APIs and propagate transfer errors. Use ADS114S08B SPI
+mode 1 and keep chip select asserted for the whole command and data transfer;
+configure the ADC and wait for data ready first. For the TMP117, implement a
+combined write/read transaction with a repeated start and handle readiness and
+I2C errors. Consult the
+`ADS114S08B datasheet <https://www.ti.com/lit/ds/symlink/ads114s08b.pdf>`_
+and `TMP117 datasheet <https://www.ti.com/lit/ds/symlink/tmp117.pdf>`_ for
+electrical requirements, timing, configuration and transaction details.
+
 CAN Bus Message Parsing
 ------------------------
 
